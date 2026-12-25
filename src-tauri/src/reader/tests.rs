@@ -51,10 +51,15 @@ struct Picture {
 
 impl Picture {
     fn blank() -> Self {
+        Self::blank_at(HEIGHT)
+    }
+
+    fn blank_at(height: usize) -> Self {
+        let width = height * 43 / 18;
         Picture {
-            width: 3440,
-            height: 1440,
-            rgb: vec![0; 3440 * 1440 * 3],
+            width,
+            height,
+            rgb: vec![0; width * height * 3],
         }
     }
 
@@ -92,6 +97,32 @@ impl Picture {
         }
     }
 
+    /// Writes a count into a slot as the game does, in a picture at this part of `HEIGHT`.
+    fn write(&mut self, slot: &Slot, text: &str, scale: f32) {
+        let (left, foot) = taken_at(scale, slot.x + TEXT.0, slot.y + TEXT.1);
+        let long = |v: f32| (v * scale) as usize;
+        self.fill(
+            left - long(3.0),
+            foot - long(18.0),
+            long(60.0),
+            long(21.0),
+            [10, 14, 40],
+        );
+        let glyphs = digits::drawn(self.height);
+        // Every outline is under every character, or a narrow one would lose its edge to the next.
+        for outline in [true, false] {
+            let mut at = left as f32;
+            for c in text.chars() {
+                let glyph = glyphs.iter().find(|g| g.symbol == c).unwrap();
+                for &(dx, dy, gray) in glyph.pixels.iter().filter(|p| (p.2 == 0) == outline) {
+                    let x = (at.round() as usize).strict_add_signed(dx as isize);
+                    self.fill(x, foot.strict_add_signed(dy as isize), 1, 1, [gray; 3]);
+                }
+                at += glyph.advance;
+            }
+        }
+    }
+
     /// Changes the stash panel's colors; the rest of the window is not read.
     fn map(&self, f: impl Fn(usize, u8) -> u8) -> Self {
         let mut rgb = self.rgb.clone();
@@ -105,11 +136,7 @@ impl Picture {
     }
 
     fn frame(&self) -> Frame<'_> {
-        Frame {
-            width: self.width,
-            height: self.height,
-            rgb: &self.rgb,
-        }
+        Frame::new(self.width, self.height, &self.rgb)
     }
 
     fn free(&self) -> Vec<Held> {
@@ -325,7 +352,8 @@ fn no_known_item_is_taken_for_another() {
     let (mut named, mut asked) = (0, 0);
     let mut check = |p: &Picture, page: &Page| {
         for slot in page.slots.iter().filter(|s| s.w >= 68) {
-            if !matches!(p.frame().count(slot), Exact(_)) {
+            let frame = p.frame();
+            if !matches!(View::new(&frame, &frame, page).count(slot), Exact(_)) {
                 continue;
             }
             let size = if slot.w < 70 {
@@ -393,49 +421,96 @@ fn a_real_count_with_a_point_is_read() {
     assert_eq!(count_of(&p.read().unwrap(), "Regal Shard"), Exact(35_200));
 }
 
-/// Drawn from the digit patterns, with points of several sizes; the real one is 2 wide.
+/// `glyphs.txt` is what the game was measured to draw at 1440; the drawn patterns stand in for it.
 #[test]
-fn a_shortened_count_with_a_point_is_read_or_unsure_but_never_wrong() {
-    let slot = PAGES[0]
-        .slots
-        .iter()
-        .find(|s| s.name == "Regal Shard")
-        .unwrap();
-    let clean = Picture::currency();
-    let read = |text: &str, dot: usize| {
-        let mut p = Picture {
-            rgb: clean.rgb.clone(),
-            ..clean
-        };
-        let (mut x, y) = (slot.x + TEXT.0, slot.y + TEXT.1);
-        p.fill(x - 2, y, 58, TEXT_ROWS, [10, 14, 40]);
-        for c in text.chars() {
-            if c == '.' {
-                p.fill(x, y + 14 - dot, dot + 2, dot + 2, [0; 3]);
-                p.fill(x + 1, y + 15 - dot, dot, dot, [0xfe; 3]);
-                x += dot + 1;
-                continue;
-            }
-            let glyph = glyphs().iter().find(|g| g.symbol == c).unwrap();
-            for &(dx, dy, gray) in &glyph.pixels {
-                p.fill(x + dx, y + dy, 1, 1, [gray; 3]);
-            }
-            x += glyph.width - 1;
-        }
-        p.frame().count(slot)
-    };
-    for dot in 2..=4 {
-        assert_eq!(read("35.2K", dot), Exact(35_200), "point of {dot}");
-        assert_eq!(read("1.9K", dot), Exact(1_900), "point of {dot}");
-        assert_eq!(read("10.1K", dot), Exact(10_100), "point of {dot}");
-        // Not a count in thousands, or a mark between thousands and not a point.
-        for text in ["35.2", "35.K", "1.234K", "1.2.3K"] {
-            let count = read(text, dot);
-            assert!(matches!(count, Unsure(_)), "{text}, {dot}: {count:?}");
+fn the_drawn_digits_are_the_games_own() {
+    let mut measured: Vec<(char, Vec<Vec<Option<u8>>>)> = Vec::new();
+    for line in include_str!("glyphs.txt")
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+    {
+        if line.len() == 1 {
+            measured.push((line.chars().next().unwrap(), Vec::new()));
+        } else {
+            let row = line.split(' ').map(|c| u8::from_str_radix(c, 16).ok());
+            measured.last_mut().unwrap().1.push(row.collect());
         }
     }
-    assert_eq!(read("352K", 2), Exact(352_000));
-    assert!(matches!(read("34K5", 2), Unsure(_)));
+    assert_eq!(measured.len(), 11);
+    for (symbol, rows) in measured {
+        let glyph = digits::drawn(HEIGHT)
+            .iter()
+            .find(|g| g.symbol == symbol)
+            .unwrap();
+        // The measured K was cut a column later than the digits.
+        let left = i32::from(symbol == 'K');
+        let (mut same, mut off) = (0, 0);
+        for &(dx, dy, gray) in &glyph.pixels {
+            let row = usize::try_from(dy + 16).ok().and_then(|y| rows.get(y));
+            let cell = row.and_then(|r| r.get(usize::try_from(dx - left).ok()?));
+            match cell {
+                Some(Some(seen)) if seen.abs_diff(gray) <= digits::TOLERANCE => same += 1,
+                Some(Some(_)) => off += 1,
+                _ => {}
+            }
+        }
+        assert!(
+            off <= 1 && same > 60,
+            "{symbol}: {same} the same, {off} off"
+        );
+    }
+}
+
+/// Every size of the font, written with the patterns themselves: a point is never passed over, and no digit is taken for
+/// another.
+#[test]
+fn a_written_count_is_read_at_every_height() {
+    let page = &PAGES[0];
+    let slot = page.slots.iter().find(|s| s.name == "Regal Shard").unwrap();
+    let check = |height: usize| {
+        let scale = height as f32 / HEIGHT as f32;
+        let mut p = Picture::blank_at(height);
+        let mut read = |text: &str| {
+            p.write(slot, text, scale);
+            let start = taken_at(scale, slot.x + TEXT.0, slot.y + TEXT.1);
+            let (right, _) = taken_at(scale, slot.x + slot.w - 5, 0);
+            Text::new(&p.frame(), &[start]).count(start, right)
+        };
+        for n in [9999]
+            .into_iter()
+            .chain(0..100)
+            .chain((100..10_000).step_by(319))
+        {
+            assert_eq!(read(&n.to_string()), Exact(n), "{height}");
+        }
+        for (text, n) in [
+            ("35.2K", 35_200),
+            ("1.9K", 1_900),
+            ("10.1K", 10_100),
+            ("352K", 352_000),
+        ] {
+            assert_eq!(read(text), Exact(n), "{text} at {height}");
+        }
+        // Not a count in thousands, or a mark between thousands and not a point.
+        for text in ["35.2", "35.K", "1.234K", "1.2.3K", "34K5"] {
+            let count = read(text);
+            assert!(matches!(count, Unsure(_)), "{text} at {height}: {count:?}");
+        }
+    };
+    let heights: Vec<_> = HEIGHTS.step_by(24).collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|s| {
+        for part in 0..threads {
+            let (check, heights) = (&check, &heights);
+            s.spawn(move || {
+                heights
+                    .iter()
+                    .skip(part)
+                    .step_by(threads)
+                    .for_each(|&h| check(h))
+            });
+        }
+    });
 }
 
 #[test]
@@ -524,9 +599,122 @@ fn refuses_what_it_was_not_measured_for() {
         .unwrap_err()
         .contains("cannot be read"));
     let mut p = Picture::currency();
-    p.height = 1080;
+    p.height = 600;
     p.rgb.truncate(p.width * p.height * 3);
-    assert!(p.read().unwrap_err().contains("1440"));
+    assert!(p.read().unwrap_err().contains("600"));
     p.rgb.pop();
     assert!(p.read().is_err());
+}
+
+/// Not the game's own picture: a 1440 one drawn at another height, with each count written again as the font gives it there.
+fn at_height(clean: &Picture, height: usize, wide: (usize, usize)) -> Picture {
+    let scale = height as f32 / HEIGHT as f32;
+    let truth = read(&clean.frame()).unwrap();
+    let small = resized(&clean.frame(), scale);
+    let width = height * wide.0 / wide.1;
+    let mut p = Picture {
+        width,
+        height,
+        rgb: vec![0; width * height * 3],
+    };
+    let row = small.width.min(width) * 3;
+    for y in 0..height {
+        let (from, to) = (y * small.width * 3, y * width * 3);
+        p.rgb[to..to + row].copy_from_slice(&small.rgb[from..from + row]);
+    }
+    let page = PAGES.iter().find(|p| p.name == truth.page).unwrap();
+    for (slot, r) in page.slots.iter().zip(&truth.fixed) {
+        match r.count {
+            Exact(n) if n >= 10_000 => p.write(slot, &format!("{}K", n / 1000), scale),
+            Exact(n) => p.write(slot, &n.to_string(), scale),
+            _ => {}
+        }
+    }
+    p
+}
+
+/// It shows that the reader follows the size, not that the game draws its stash this way at that size.
+#[test]
+fn a_page_drawn_at_another_height_reads_the_same() {
+    let pages: Vec<_> = std::iter::once(Picture::currency())
+        .chain(OTHER_PAGES.iter().map(|(_, png, _)| {
+            let mut p = Picture::blank();
+            p.paste(png, 0, 150);
+            p
+        }))
+        .collect();
+    std::thread::scope(|s| {
+        for (height, wide) in [
+            (900, (16, 9)),
+            (1024, (5, 4)),
+            (1080, (16, 9)),
+            (1080, (21, 9)),
+            (1200, (16, 10)),
+            (1353, (16, 9)),
+            (1600, (16, 10)),
+            (2160, (16, 9)),
+        ] {
+            let pages = &pages;
+            s.spawn(move || {
+                for clean in pages {
+                    let truth = read(&clean.frame()).unwrap();
+                    let got = read(&at_height(clean, height, wide).frame())
+                        .unwrap_or_else(|e| panic!("{height} {}: {e}", truth.page));
+                    assert_eq!(got.page, truth.page, "{height}");
+                    for (got, truth) in got.fixed.iter().zip(&truth.fixed) {
+                        // The smallest digits may have to be asked for now and then.
+                        if height > 900 || !matches!(got.count, Unsure(_)) {
+                            assert_eq!(got, truth, "{height}");
+                        }
+                    }
+                    // Which free item it is may have to be asked, with the right one offered first.
+                    let likeliest = |r: &Reads| -> Vec<_> {
+                        r.free
+                            .iter()
+                            .map(|h| match &h.found {
+                                Found::Item(name) => Some(*name),
+                                Found::OneOf(names) => Some(names[0]),
+                                Found::Unknown => None,
+                            })
+                            .collect()
+                    };
+                    assert_eq!(
+                        likeliest(&got),
+                        likeliest(&truth),
+                        "{height} {}",
+                        truth.page
+                    );
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn at_1080_a_hidden_slot_or_digit_never_gives_a_wrong_count() {
+    let clean = at_height(&Picture::currency(), 1080, (16, 9));
+    let copy = || Picture {
+        rgb: clean.rgb.clone(),
+        ..clean
+    };
+    let mut p = copy();
+    p.fill(368, 214, 92, 71, [0, 0, 0]);
+    let readings = p.read().unwrap();
+    assert_eq!(count_of(&readings, "Divine Orb"), Unsure(Why::Covered));
+    assert!(no_wrong_count(&readings, "box") >= 34);
+    for color in [[0, 0, 0], [120, 90, 60], [255, 255, 255]] {
+        for left in 0..33 {
+            let mut p = copy();
+            // Not the 11: see the test above on partly hidden digits.
+            for s in PAGES[0]
+                .slots
+                .iter()
+                .filter(|s| s.name != "Greater Exalted Orb")
+            {
+                let (x, y) = taken_at(0.75, s.x + 6, s.y + 6);
+                p.fill(x + left, y, 3, 18, color);
+            }
+            no_wrong_count(&p.read().unwrap(), &format!("{color:?} bar at {left}"));
+        }
+    }
 }

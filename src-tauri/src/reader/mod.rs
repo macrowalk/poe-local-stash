@@ -1,23 +1,29 @@
 //! Reads the counts of a stash page's fixed slots from one picture of the game window.
 //!
-//! A slot's place names its item, and the places of a page's slots tell which page it is (`pages.rs`). The game draws a count's digits the same way to the pixel, so a count is taken only
-//! when every digit matches its pattern closely; anything else is reported as unsure, with no guess at the number.
+//! A slot's place names its item, and the places of a page's slots tell which page it is (`pages.rs`). The game sizes the
+//! stash by the window's height. Slots and art are looked at in a copy brought to the height they were measured at.
+//! Counts are read from the picture itself (`digits.rs`): the game draws a digit the same way to the pixel, so a count is
+//! taken only when every digit matches its pattern closely; anything else is reported as unsure, with no guess.
 //! A count the game shortened is taken as it stands: "34K" is 34,000, though the stack may hold 34,090.
 //! Free slots, general and large centre ones, hold anything; their items are told by their art (`art.rs`).
 //! Not read here: fixed slots whose item poe.ninja does not price.
 
 mod art;
+mod digits;
 mod pages;
-
-use std::sync::OnceLock;
 
 pub use art::Found;
 use art::Size;
+use digits::Text;
 use pages::Slot;
 pub use pages::{Page, PAGES};
 
-/// The digit patterns and the slot map were measured at this height only.
-pub const HEIGHT: usize = 1440;
+/// The slot map and the art were measured at this window height.
+const HEIGHT: usize = 1440;
+/// The window heights that can be read. Only `HEIGHT` has been tried in the game.
+const HEIGHTS: std::ops::RangeInclusive<usize> = 900..=2880;
+/// The stash is within this many pixels of the window's left edge, at `HEIGHT`.
+const PANEL: usize = 880;
 
 /// One picture of the game's client area, 8-bit red, green, blue, without the mouse pointer: a pointer
 /// that hides a last digit could leave a shorter count with nothing to notice.
@@ -25,6 +31,19 @@ pub struct Frame<'a> {
     pub width: usize,
     pub height: usize,
     pub rgb: &'a [u8],
+    /// Whether this is a resized copy and not the picture as taken.
+    copy: bool,
+}
+
+impl<'a> Frame<'a> {
+    pub fn new(width: usize, height: usize, rgb: &'a [u8]) -> Self {
+        Frame {
+            width,
+            height,
+            rgb,
+            copy: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,13 +83,14 @@ pub struct Reads {
     pub free: Vec<Held>,
 }
 
-/// From a slot's corner to the top left of its count's text line, give or take `TEXT_SLACK`.
-const TEXT: (usize, usize) = (10, 7);
-const TEXT_SLACK: usize = 1;
-const TEXT_ROWS: usize = 20;
+/// From a slot's corner to the foot of its count's line.
+const TEXT: (usize, usize) = (10, 23);
 
 /// A frame's bright line is at least this much lighter than the dark one inside it.
 const FRAME_STEP: i32 = 20;
+/// The same in a copy brought to `HEIGHT`, whose thin lines are blurred. Set on the 1440 frames drawn at 900 to 1200
+/// high, where 7 finds all 455 slots and at most a third of another page's.
+const FRAME_STEP_COPY: i32 = 7;
 
 /// The part of every side of a frame that shows when nothing is in front of it; less with a group icon on its corner
 /// (measured on Ritual: 0.84 or more).
@@ -78,25 +98,6 @@ const SHOWN: f32 = 0.9;
 const SHOWN_ICON: f32 = 0.8;
 /// A group icon stays within this many pixels of its slot's corner.
 const ICON: usize = 26;
-
-/// The part of a pattern's pixels that may differ. Neighboring digits overlap by a pixel or two.
-const MAX_MISS: f32 = 0.06;
-/// After the last digit, anything this close to a digit makes the count unsure. Measured on the Currency page: 0.76 or
-/// more where a count ends.
-const MAYBE_MISS: f32 = 0.70;
-/// After the last digit, this many pixels that look like text make the count unsure, whatever the symbol. Measured on
-/// the Currency page: at most 6 where a count ends, at least 26 where a digit follows.
-const MAX_INK: usize = 12;
-/// The background columns between two digits, at most. Measured on all test pictures.
-const MAX_GAP: usize = 1;
-/// A decimal point: the first row it can be in, the white pixels it has at least, and how much further on the next
-/// digit stands. Set wide
-/// around the one real point seen: rows 14 and 15, four white pixels, the next digit 4 further on.
-const POINT_TOP: usize = 10;
-const MIN_POINT: usize = 2;
-const POINT_WIDTH: usize = 6;
-/// How far a color may be from the pattern's gray, out of 255.
-const TOLERANCE: u8 = 24;
 
 /// Blue minus red at a slot's inner edge: at least this with an item in it, at most `PLAIN` when empty.
 /// Measured on the Currency page: 10 or more, and 0 or less.
@@ -108,48 +109,8 @@ const MIN_SHARE: f32 = 0.5;
 
 /// From a slot's corner to its picture's.
 const ART: usize = 3;
-/// From the corner of a centre slot's picture to the top left of its count.
-const CENTRE_TEXT: (usize, usize) = (7, 37);
-
-struct Glyph {
-    symbol: char,
-    width: usize,
-    /// Across, down, gray level.
-    pixels: Vec<(usize, usize, u8)>,
-}
-
-fn glyphs() -> &'static [Glyph] {
-    static GLYPHS: OnceLock<Vec<Glyph>> = OnceLock::new();
-    GLYPHS.get_or_init(|| {
-        let mut all: Vec<Glyph> = Vec::new();
-        let mut row = 0;
-        for line in include_str!("glyphs.txt").lines() {
-            let mut chars = line.chars();
-            match (chars.next(), chars.next()) {
-                (Some('#'), _) | (None, _) => {}
-                (Some(symbol), None) => {
-                    row = 0;
-                    all.push(Glyph {
-                        symbol,
-                        width: 0,
-                        pixels: Vec::new(),
-                    });
-                }
-                _ => {
-                    let glyph = all.last_mut().expect("a symbol comes before its rows");
-                    for (x, cell) in line.split(' ').enumerate() {
-                        glyph.width = glyph.width.max(x + 1);
-                        if let Ok(gray) = u8::from_str_radix(cell, 16) {
-                            glyph.pixels.push((x, row, gray));
-                        }
-                    }
-                    row += 1;
-                }
-            }
-        }
-        all
-    })
-}
+/// From the corner of a centre slot's picture to the foot of its count's line.
+const CENTRE_TEXT: (usize, usize) = (7, 53);
 
 impl Frame<'_> {
     fn at(&self, x: usize, y: usize) -> [u8; 3] {
@@ -161,52 +122,18 @@ impl Frame<'_> {
         self.at(x, y).iter().map(|&c| i32::from(c)).sum::<i32>() / 3
     }
 
-    /// The part of the glyph's pixels that do not match when its left edge is at `x`.
-    fn miss(&self, glyph: &Glyph, x: usize, y: usize) -> f32 {
-        let missed = glyph
-            .pixels
-            .iter()
-            .filter(|(dx, dy, gray)| {
-                self.at(x + dx, y + dy)
-                    .iter()
-                    .any(|c| c.abs_diff(*gray) > TOLERANCE)
-            })
-            .count();
-        missed as f32 / glyph.pixels.len() as f32
-    }
-
-    /// The best glyph whose left edge is in `from..=to`, as (miss, glyph, x).
-    fn best(&self, from: usize, to: usize, y: usize) -> (f32, &'static Glyph, usize) {
-        glyphs()
-            .iter()
-            .flat_map(|g| (from..=to).map(move |x| (self.miss(g, x, y), g, x)))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .expect("there are glyphs")
-    }
-
-    /// How many pixels of the next symbol's place look like text: near white and gray, touching the black outline.
-    fn ink(&self, left: usize, y: usize) -> usize {
-        let white = |x, y| {
-            let [r, g, b] = self.at(x, y);
-            let low = r.min(g).min(b);
-            low >= 0xd0 && r.max(g).max(b) - low <= 10
-        };
-        let black = |x, y| self.at(x, y).iter().all(|&c| c <= 8);
-        (y..y + TEXT_ROWS)
-            .flat_map(|y| (left..left + 10).map(move |x| (x, y)))
-            .filter(|&(x, y)| {
-                white(x, y) && (y - 1..=y + 1).any(|b| (x - 1..=x + 1).any(|a| black(a, b)))
-            })
-            .count()
-    }
-
     /// How much of its frame each side of the slot shows at least: a bright line with a dark one just inside it.
     fn shown(&self, s: &Slot) -> f32 {
+        let step = if self.copy {
+            FRAME_STEP_COPY
+        } else {
+            FRAME_STEP
+        };
         let (x, y, w, h) = (s.x, s.y, s.w, s.h);
         let side = |length: usize, pair: &dyn Fn(usize) -> [(usize, usize); 2]| {
             let shows = |&k: &usize| {
                 let [bright, dark] = pair(k);
-                self.light(bright.0, bright.1) - self.light(dark.0, dark.1) >= FRAME_STEP
+                self.light(bright.0, bright.1) - self.light(dark.0, dark.1) >= step
             };
             (6..length - 6).filter(shows).count() as f32 / (length - 12) as f32
         };
@@ -246,26 +173,119 @@ impl Frame<'_> {
             .max()
             .unwrap_or(0)
     }
+}
+
+/// The same picture's stash at another size: each new pixel is the mean of what it covers, or between its neighbors.
+fn resized(frame: &Frame, scale: f32) -> Panel {
+    /// For each new pixel, the old ones it is made of and their shares.
+    fn shares(old: usize, new: usize, step: f32) -> Vec<Vec<(usize, f32)>> {
+        let reach = step.max(1.0);
+        (0..new)
+            .map(|i| {
+                let middle = (i as f32 + 0.5) * step - 0.5;
+                let near = (middle - reach).ceil().max(0.0) as usize
+                    ..=((middle + reach).floor() as usize).min(old - 1);
+                let part = near.map(|k| (k, 1.0 - (k as f32 - middle).abs() / reach));
+                let part: Vec<_> = part.filter(|p| p.1 > 0.0).collect();
+                let all: f32 = part.iter().map(|p| p.1).sum();
+                part.into_iter().map(|(k, p)| (k, p / all)).collect()
+            })
+            .collect()
+    }
+    let height = (frame.height as f32 * scale).round() as usize;
+    let width = (frame.width as f32 * scale).round() as usize;
+    let width = width.min((PANEL as f32 * height as f32 / HEIGHT as f32).ceil() as usize);
+    let step = frame.height as f32 / height as f32;
+    let columns = shares(frame.width, width, step);
+    // First every old row at the new width, then the rows.
+    let narrow: Vec<f32> = (0..frame.height)
+        .flat_map(|y| columns.iter().map(move |part| (y, part)))
+        .flat_map(|(y, part)| {
+            part.iter().fold([0.0; 3], |sum, &(x, p)| {
+                let c = frame.at(x, y);
+                [0, 1, 2].map(|i| sum[i] + f32::from(c[i]) * p)
+            })
+        })
+        .collect();
+    let row = width * 3;
+    let rows = shares(frame.height, height, step);
+    let rgb = rows
+        .iter()
+        .flat_map(|part| (0..row).map(move |i| (part, i)))
+        .map(|(part, i)| {
+            let v: f32 = part.iter().map(|&(y, p)| narrow[y * row + i] * p).sum();
+            v.round() as u8
+        })
+        .collect();
+    Panel { width, height, rgb }
+}
+
+struct Panel {
+    width: usize,
+    height: usize,
+    rgb: Vec<u8>,
+}
+
+impl Panel {
+    fn frame(&self) -> Frame<'_> {
+        Frame {
+            width: self.width,
+            height: self.height,
+            rgb: &self.rgb,
+            copy: true,
+        }
+    }
+}
+
+/// One stash page in the picture.
+struct View<'a> {
+    /// The stash at `HEIGHT`, where the slot map fits.
+    panel: &'a Frame<'a>,
+    /// The counts, in the picture as taken.
+    text: Text<'a>,
+    /// The picture's height as a part of `HEIGHT`.
+    scale: f32,
+}
+
+impl<'a> View<'a> {
+    fn new(taken: &'a Frame<'a>, panel: &'a Frame<'a>, page: &Page) -> Self {
+        let scale = taken.height as f32 / HEIGHT as f32;
+        let starts: Vec<_> = page
+            .slots
+            .iter()
+            .filter(|s| panel.uncovered(s) && panel.blueness(s) >= NAVY)
+            .map(|s| taken_at(scale, s.x + TEXT.0, s.y + TEXT.1))
+            .collect();
+        View {
+            panel,
+            text: Text::new(taken, &starts),
+            scale,
+        }
+    }
 
     fn count(&self, slot: &Slot) -> Count {
-        if !self.uncovered(slot) {
+        if !self.panel.uncovered(slot) {
             return Count::Unsure(Why::Covered);
         }
-        match self.blueness(slot) {
+        match self.panel.blueness(slot) {
             NAVY.. => {}
-            ..=PLAIN if self.brightest(slot) < 110 => return Count::Empty,
+            ..=PLAIN if self.panel.brightest(slot) < 110 => return Count::Empty,
             _ => return Count::Unsure(Why::Unreadable),
         }
-        self.digits(slot.x + TEXT.0, slot.y + TEXT.1, slot.x + slot.w - 5)
+        let (right, _) = taken_at(self.scale, slot.x + slot.w - 5, 0);
+        self.text.count(
+            taken_at(self.scale, slot.x + TEXT.0, slot.y + TEXT.1),
+            right,
+        )
     }
 
     /// What a free slot holds; `None` when it is empty.
     fn free(&self, slot: &Slot, centre: bool) -> Option<Held> {
         let held = |found, count| Some(Held { found, count });
-        if !self.uncovered(slot) {
+        if !self.panel.uncovered(slot) {
             return held(Found::Unknown, Count::Unsure(Why::Covered));
         }
-        if self.blueness(slot) <= PLAIN && self.brightest(slot) < 110 {
+        if self.panel.blueness(slot) <= PLAIN && self.panel.brightest(slot) < 110 {
             return None;
         }
         if !centre {
@@ -274,99 +294,26 @@ impl Frame<'_> {
             } else {
                 Size::Normal
             };
-            let found = art::find(self, slot.x + ART, slot.y + ART, size);
+            let found = art::find(self.panel, slot.x + ART, slot.y + ART, size);
             return held(found, self.count(slot));
         }
         let (x, y) = (slot.x + (slot.w - 54) / 2, slot.y + (slot.h - 54) / 2);
-        let found = art::find(self, x, y, Size::Centre);
-        let (left, top) = (x + CENTRE_TEXT.0, y + CENTRE_TEXT.1);
-        // An item that does not stack has no number here. Other numbers are drawn unlike the ones in `glyphs.txt`.
-        let count = if self.ink(left, top) < MAX_INK {
-            Count::Exact(1)
-        } else {
+        let found = art::find(self.panel, x, y, Size::Centre);
+        let (left, foot) = taken_at(self.scale, x + CENTRE_TEXT.0, y + CENTRE_TEXT.1);
+        // An item that does not stack has no number here. Other numbers are drawn unlike the ones in `digits.bin`.
+        let count = if self.text.ink(left, foot) {
             Count::Unsure(Why::Unreadable)
+        } else {
+            Count::Exact(1)
         };
         held(found, count)
     }
+}
 
-    /// Whether only a decimal point stands in these columns: white at the foot of the line and nowhere above it.
-    fn point(&self, columns: std::ops::Range<usize>, y: usize) -> bool {
-        let white = |rows: std::ops::Range<usize>| {
-            rows.flat_map(|dy| columns.clone().map(move |x| (x, y + dy)))
-                .filter(|&(x, y)| self.at(x, y).iter().all(|&c| c >= 0xd0))
-                .count()
-        };
-        white(0..POINT_TOP) == 0 && white(POINT_TOP..TEXT_ROWS) >= MIN_POINT
-    }
-
-    fn digits(&self, left: usize, y: usize, right: usize) -> Count {
-        let mut value: Option<u32> = None;
-        // How many digits stand after the decimal point, once there is one.
-        let mut decimals: Option<u32> = None;
-        let (mut from, mut to) = (left - TEXT_SLACK, left + TEXT_SLACK);
-        // The whole count stands on the first digit's line.
-        let y = (y - TEXT_SLACK..=y + TEXT_SLACK)
-            .min_by(|&a, &b| {
-                self.best(from, to, a)
-                    .0
-                    .total_cmp(&self.best(from, to, b).0)
-            })
-            .expect("there are lines");
-        loop {
-            let (mut miss, mut glyph, mut x) = self.best(from, to, y);
-            if value.is_some() && miss > MAX_MISS {
-                // The nearest match, not the best: a K further on may fit better than a thin 1 before it.
-                let next = (to + 1..=to + POINT_WIDTH)
-                    .map(|x| self.best(x, x, y))
-                    .find(|n| n.0 <= MAX_MISS && self.point(from + 1..n.2, y));
-                if let Some(next) = next {
-                    (miss, glyph, x) = next;
-                }
-            }
-            // A wider gap than digits have must be a point. The next digit can match beside a narrow one.
-            if value.is_some() && miss <= MAX_MISS && x > from + 2 + MAX_GAP {
-                if decimals.is_some() || !self.point(from + 1..x, y) {
-                    return Count::Unsure(Why::Unreadable);
-                }
-                decimals = Some(0);
-            }
-            if miss > MAX_MISS {
-                return match value {
-                    Some(v)
-                        if decimals.is_none()
-                            && miss > MAYBE_MISS
-                            && self.ink(from + 1, y) < MAX_INK =>
-                    {
-                        Count::Exact(v)
-                    }
-                    _ => Count::Unsure(Why::Unreadable),
-                };
-            }
-            let Some(digit) = glyph.symbol.to_digit(10) else {
-                // Thousands. Three digits after the mark would make it one between thousands, not a point.
-                let unit = match decimals {
-                    None => 1000,
-                    Some(1) => 100,
-                    Some(2) => 10,
-                    _ => return Count::Unsure(Why::Unreadable),
-                };
-                let ends = self.ink(x + glyph.width - 1, y) < MAX_INK;
-                return match value.and_then(|v| v.checked_mul(unit)) {
-                    Some(v) if ends => Count::Exact(v),
-                    _ => Count::Unsure(Why::Unreadable),
-                };
-            };
-            decimals = decimals.map(|d| d + 1);
-            value = match value.unwrap_or(0).checked_mul(10) {
-                Some(v) => Some(v + digit),
-                None => return Count::Unsure(Why::Unreadable),
-            };
-            (from, to) = (x + glyph.width - 2, x + glyph.width + 2);
-            if to + 13 > right {
-                return Count::Unsure(Why::Unreadable);
-            }
-        }
-    }
+/// Where a place in the slot map is in the picture as taken.
+fn taken_at(scale: f32, x: usize, y: usize) -> (usize, usize) {
+    let at = |v: usize| (v as f32 * scale).round() as usize;
+    (at(x), at(y))
 }
 
 /// The page in the picture and what its slots hold. An error means the
@@ -375,30 +322,43 @@ pub fn read(frame: &Frame) -> Result<Reads, String> {
     if frame.rgb.len() != frame.width * frame.height * 3 {
         return Err("the picture's size and data do not match".into());
     }
-    if frame.height != HEIGHT || frame.width < 1280 {
+    if !HEIGHTS.contains(&frame.height) || frame.width < frame.height {
         return Err(format!(
-            "The game window is {} by {}; only a height of {HEIGHT} can be read so far",
-            frame.width, frame.height
+            "The game window is {} by {}; it can be read from {} to {} pixels high, and not when it is higher than wide",
+            frame.width,
+            frame.height,
+            HEIGHTS.start(),
+            HEIGHTS.end()
         ));
     }
     // Above this shape the game adds side bars and the stash moves.
     if frame.width * 10 > frame.height * 24 {
         return Err("The game window is too wide to be read so far".into());
     }
+    let copy;
+    let small;
+    let panel = if frame.height == HEIGHT {
+        frame
+    } else {
+        copy = resized(frame, HEIGHT as f32 / frame.height as f32);
+        small = copy.frame();
+        &small
+    };
     let (share, page) = PAGES
         .iter()
-        .map(|page| (frame.share(page), page))
+        .map(|page| (panel.share(page), page))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .expect("there are pages");
     if share < MIN_SHARE {
         return Err("This stash tab cannot be read. Open another and press the key again.".into());
     }
+    let view = View::new(frame, panel, page);
     let fixed = page.slots.iter().map(|slot| Reading {
         name: slot.name,
-        count: frame.count(slot),
+        count: view.count(slot),
     });
-    let centre = page.centre.iter().filter_map(|s| frame.free(s, true));
-    let free = page.free.iter().filter_map(|s| frame.free(s, false));
+    let centre = page.centre.iter().filter_map(|s| view.free(s, true));
+    let free = page.free.iter().filter_map(|s| view.free(s, false));
     Ok(Reads {
         page: page.name,
         fixed: fixed.collect(),

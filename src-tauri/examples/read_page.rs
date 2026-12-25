@@ -27,11 +27,7 @@ fn main() {
                 continue;
             }
         }
-        let frame = Frame {
-            width: info.width as usize,
-            height: info.height as usize,
-            rgb: &rgb,
-        };
+        let frame = Frame::new(info.width as usize, info.height as usize, &rgb);
         match read(&frame) {
             Ok(reads) => {
                 println!("  {}", reads.page);

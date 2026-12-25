@@ -249,11 +249,11 @@ fn read_page(app: &AppHandle) -> Result<String, String> {
     if league.is_empty() {
         return Err("Choose a league first".into());
     }
-    let reads = reader::read(&reader::Frame {
-        width: picture.width,
-        height: picture.height,
-        rgb: &picture.rgb,
-    })?;
+    let reads = reader::read(&reader::Frame::new(
+        picture.width,
+        picture.height,
+        &picture.rgb,
+    ))?;
     let dir = data_dir(app)?;
     add_page(&dir, &league, now_ms(), &reads)?;
     Ok(league)
