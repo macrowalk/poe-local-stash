@@ -1,0 +1,55 @@
+name: Something is wrong
+description: A tab isn't read, a count or item is wrong, or the app misbehaves
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: For a wrong count or item, say which one, what the app shows and what it should be.
+    validations:
+      required: true
+  - type: dropdown
+    id: tab
+    attributes:
+      label: Which stash tab?
+      options:
+        - Not about a tab
+        - Currency
+        - Fragments
+        - Abyss
+        - Essence
+        - Runes
+        - Kalguuran Runes
+        - Soul Cores
+        - Idols
+        - Ancient Augments
+        - Ritual
+        - Delirium
+        - Expedition
+        - Breach
+        - Another tab, or more than one
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: What resolution does the game run at?
+      description: It's in the game's graphics options.
+      placeholder: 1920x1080
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot of the game
+      description: |
+        If the app reads a tab wrong, this helps most. Open that tab, move the mouse off the stash, click into the game and press Alt+PrtScn. Then click in this box and press Ctrl+V.
+        Please don't crop or resize the stash. Everyone can see the picture, so paint over names or chat you don't want to share.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: It's at the bottom of the app.
+      placeholder: 1.1.0
+    validations:
+      required: true
