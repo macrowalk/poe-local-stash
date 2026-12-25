@@ -1,0 +1,348 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { emit } from '@tauri-apps/api/event'
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
+import { afterEach, expect, test } from 'vitest'
+import { App } from './App.tsx'
+
+afterEach(async () => {
+  cleanup()
+  // Listeners are stopped a moment after the screen goes away.
+  await new Promise((done) => setTimeout(done))
+  clearMocks()
+  localStorage.clear()
+})
+
+const prices = { table: { league: 'Standard', fetchedAt: 0, primary: 'divine', rates: {}, old: {} }, refreshError: null }
+
+type Answers = Record<string, (args: unknown) => unknown>
+
+function core(view: unknown, more: Answers = {}) {
+  const answers: Answers = {
+    leagues: () => [{ id: 'Standard', name: 'Standard' }],
+    view: () => view,
+    read_key: () => 'F9',
+    ...more,
+  }
+  mockWindows('main')
+  mockIPC(
+    (cmd, args) => {
+      const answer = answers[cmd]
+      if (!answer) throw new Error(cmd)
+      return answer(args)
+    },
+    { shouldMockEvents: true },
+  )
+  // The mock leaves this one out, and stopping a listener calls it.
+  Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} } })
+}
+
+const divines = (stack: number, unsure: unknown[] = []) => ({
+  prices,
+  history: [],
+  readable: ['Currency', 'Ritual'],
+  valuation: {
+    takenAt: 7,
+    total: stack,
+    tabs: [{ name: 'Currency', value: stack, at: 7, unknown: 0 }],
+    rows: [{ item: { id: 'a', name: 'Divine Orb', tab: 'Currency', stack }, value: stack }],
+    unsure,
+  },
+})
+
+/** Waits for the total to start with this text. */
+const total = (text: string) =>
+  screen.findByText((_, el) => el?.className === 'total' && el.textContent!.startsWith(text))
+
+test('shows the total and marks an item with no price', async () => {
+  core({
+    prices,
+    history: [],
+    readable: [],
+    valuation: {
+      takenAt: 0,
+      total: 3.5,
+      tabs: [],
+      rows: [
+        { item: { id: 'a', name: 'Divine Orb', tab: 'Currency', stack: 3 }, value: 3.5 },
+        { item: { id: 'b', name: 'Example Ring', tab: 'Gear', stack: 1 }, value: null },
+      ],
+      unsure: [],
+    },
+  })
+  render(<App />)
+  expect(await total('3.5 divine')).toBeTruthy()
+  expect(screen.getByText('no price')).toBeTruthy()
+  expect(screen.getByText(/1 item has no known price/)).toBeTruthy()
+})
+
+test('says so when prices are old because a refresh failed', async () => {
+  core({ prices: { ...prices, refreshError: 'no network' }, valuation: null, history: [], readable: [] })
+  render(<App />)
+  expect(await screen.findByText(/could not refresh: no network/)).toBeTruthy()
+  expect(screen.getByText('No stash read for this league yet.')).toBeTruthy()
+})
+
+test('a reading made with the key shows by itself, and a failed one keeps the stash and says why', async () => {
+  let held = divines(3)
+  core(null, { view: () => held })
+  render(<App />)
+  expect(await total('3 divine')).toBeTruthy()
+  held = divines(336)
+  await act(() => emit('stash-read', 'Standard'))
+  expect(await total('336 divine')).toBeTruthy()
+  await act(() => emit('read-failed', 'this does not look like the Currency tab'))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Currency tab/)
+  expect(await total('336 divine')).toBeTruthy()
+})
+
+test('an unsure count is asked for and saved', async () => {
+  let held = divines(3, [{ name: 'Chaos Orb', tab: 'Currency', why: 'shortened' }])
+  let saved: unknown
+  core(null, {
+    view: () => held,
+    fill_count: (args) => {
+      saved = args
+      held = divines(4)
+    },
+  })
+  render(<App />)
+  const box = await screen.findByLabelText('Count of Chaos Orb')
+  expect(screen.getByText(/1 item is unsure/)).toBeTruthy()
+  fireEvent.change(box, { target: { value: '34090' } })
+  fireEvent.submit(box)
+  expect(await total('4 divine')).toBeTruthy()
+  expect(saved).toEqual({ league: 'Standard', takenAt: 7, answer: { tab: 'Currency', name: 'Chaos Orb', count: 34090 } })
+  expect(screen.queryByLabelText('Count of Chaos Orb')).toBeNull()
+})
+
+test('a click on a tab shows only its items, and a second click shows all again', async () => {
+  const view = divines(3)
+  view.valuation.tabs.push({ name: 'Ritual', value: 1, at: 8, unknown: 0 })
+  view.valuation.rows.push({ item: { id: 'b', name: 'Omen of Light', tab: 'Ritual', stack: 1 }, value: 1 })
+  core(view)
+  render(<App />)
+  const ritual = await screen.findByRole('button', { name: /^Ritual/ })
+  fireEvent.click(ritual)
+  expect(screen.queryByText('Divine Orb')).toBeNull()
+  expect(screen.getByText('Omen of Light')).toBeTruthy()
+  fireEvent.click(ritual)
+  expect(screen.getByText('Divine Orb')).toBeTruthy()
+  fireEvent.click(ritual)
+  fireEvent.click(screen.getByRole('button', { name: 'All items' }))
+  expect(screen.getByText('Divine Orb')).toBeTruthy()
+})
+
+test('names the tabs not read yet', async () => {
+  core(divines(3))
+  render(<App />)
+  expect((await screen.findByText(/^Not read yet/)).textContent).toBe('Not read yet: Ritual')
+})
+
+test('the chart comes with the second point', async () => {
+  const points = [{ at: 0, total: 2 }, { at: 86_400_000, total: 3 }]
+  let history = points.slice(0, 1)
+  core(null, { view: () => ({ ...divines(3), history }) })
+  render(<App />)
+  await total('3 divine')
+  expect(screen.queryByRole('img')).toBeNull()
+  history = points
+  await act(() => emit('stash-read', 'Standard'))
+  expect(await screen.findByRole('img', { name: 'Value over time, now 3 divine' })).toBeTruthy()
+})
+
+test('items worth little are folded into one line until it is clicked', async () => {
+  const view = divines(3)
+  view.valuation.tabs.push({ name: 'Ritual', value: 0.09, at: 8, unknown: 0 })
+  view.valuation.rows.push(
+    { item: { id: 'b', name: 'Omen of Light', tab: 'Ritual', stack: 1 }, value: 0.05 },
+    { item: { id: 'c', name: 'Omen of Chance', tab: 'Ritual', stack: 1 }, value: 0.04 },
+  )
+  core(view)
+  render(<App />)
+  const fold = await screen.findByRole('button', { name: '2 items under 0.1 divine' })
+  expect(screen.queryByText('Omen of Light')).toBeNull()
+  fireEvent.click(fold)
+  expect(screen.getByText('Omen of Light')).toBeTruthy()
+  fireEvent.click(fold)
+  expect(screen.queryByText('Omen of Light')).toBeNull()
+  // A tab with nothing worth more shows its items at once.
+  fireEvent.click(screen.getByRole('button', { name: /^Ritual/ }))
+  expect(screen.getByText('Omen of Chance')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /items under/ })).toBeNull()
+})
+
+test('an item that looks like others is picked from a list and saved with its count', async () => {
+  const saved: unknown[] = []
+  const unsure = { name: 'Exalted Orb', tab: 'Currency', slot: 4, choices: ['Exalted Orb', 'Greater Exalted Orb'], count: 6 }
+  core(divines(3, [unsure]), { fill_count: (args) => void saved.push((args as { answer: unknown }).answer) })
+  render(<App />)
+  const list = await screen.findByLabelText('Item in Currency')
+  fireEvent.change(list, { target: { value: 'Greater Exalted Orb' } })
+  fireEvent.change(list, { target: { value: 'None of these' } })
+  expect(saved).toEqual([
+    { tab: 'Currency', slot: 4, name: 'Greater Exalted Orb', count: 6 },
+    { tab: 'Currency', slot: 4, name: 'Exalted Orb', count: 0 },
+  ])
+})
+
+test('shows the week\'s change and marks what is rarely traded', async () => {
+  const view = divines(3)
+  Object.assign(view.valuation.rows[0]!, { change: -12.4, thin: true })
+  core(view)
+  render(<App />)
+  expect(await screen.findByText('−12%')).toBeTruthy()
+  expect(screen.getByText('thin')).toBeTruthy()
+  expect(screen.getByText(/^3 divine is in thin markets/)).toBeTruthy()
+})
+
+test('names a price list that is old or missing', async () => {
+  const table = { ...prices.table, old: { Forgemarks: 0, Verisium: null } }
+  core({ ...divines(3), prices: { ...prices, table } })
+  render(<App />)
+  expect(await screen.findByText(/^Forgemarks prices from /)).toBeTruthy()
+  expect(screen.getByText('no Verisium prices')).toBeTruthy()
+})
+
+test('shows what was gained, its items on a click, and since another reading when picked', async () => {
+  const asked: unknown[] = []
+  const gain = (since: number, count: number) => ({
+    since,
+    total: count - 2,
+    rows: [
+      { name: 'Omen of Light', count, value: count, change: null, thin: false },
+      { name: 'Chaos Orb', count: -50, value: -2, change: null, thin: false },
+    ],
+  })
+  core(null, {
+    view: (args) => {
+      const { since } = args as { since: number | null }
+      asked.push(since)
+      return { ...divines(3), readings: [2000, 1000], gain: since === 1000 ? gain(1000, 9) : gain(2000, 5) }
+    },
+  })
+  render(<App />)
+  const button = await screen.findByRole('button', { name: 'Gained +3' })
+  expect(screen.queryByText('Omen of Light')).toBeNull()
+  fireEvent.click(button)
+  expect(screen.getByText('Omen of Light')).toBeTruthy()
+  expect(screen.getByText('−50')).toBeTruthy()
+  expect(screen.queryByText('Divine Orb')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Gained since'), { target: { value: '1000' } })
+  expect(await screen.findByRole('button', { name: 'Gained +7' })).toBeTruthy()
+  // A new reading keeps the choice.
+  await act(() => emit('stash-read', 'Standard'))
+  expect(asked).toEqual([null, 1000, 1000])
+  fireEvent.click(screen.getByRole('button', { name: 'All items' }))
+  expect(screen.getByText('Divine Orb')).toBeTruthy()
+})
+
+test('says so when the key cannot be used', async () => {
+  core(divines(1), {
+    read_key: () => {
+      throw 'F9 cannot be used'
+    },
+  })
+  render(<App />)
+  expect(await screen.findByText('F9 cannot be used')).toBeTruthy()
+})
+
+test('the count and what the stack is worth stand right after the item', async () => {
+  core(divines(3))
+  render(<App />)
+  await total('3 divine')
+  const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+  expect(heads).toEqual(['Item', 'Count', 'Divine', 'Each', '7 days', 'Tab'])
+  const cells = [...screen.getByText('Divine Orb').closest('tr')!.cells].map((c) => c.textContent)
+  expect(cells).toEqual(['Divine Orb', '3', '3', '1', '', 'Currency'])
+})
+
+test('Ctrl with + and - scales the screen, 0 sets it back, and the size is kept', async () => {
+  const sizes: unknown[] = []
+  const more = { 'plugin:webview|set_webview_zoom': (args: unknown) => void sizes.push((args as { value: number }).value) }
+  core(divines(3), more)
+  const press = (key: string, ctrlKey = true) => fireEvent.keyDown(window, { key, ctrlKey })
+  const first = render(<App />)
+  await total('3 divine')
+  press('=')
+  press('+')
+  press('+', false)
+  press('-')
+  expect(sizes).toEqual([1, 1.1, 1.2, 1.1])
+  first.unmount()
+  render(<App />)
+  await total('3 divine')
+  expect(sizes.at(-1)).toBe(1.1)
+  press('0')
+  expect(sizes.at(-1)).toBe(1)
+  for (let i = 0; i < 30; i++) press('-')
+  expect(sizes.at(-1)).toBe(0.5)
+  for (let i = 0; i < 30; i++) press('+')
+  expect(sizes.at(-1)).toBe(2)
+})
+
+const TWO = [{ id: 'Standard', name: 'Standard' }, { id: 'Hardcore', name: 'Hardcore' }]
+
+/** An answer that comes when it is told to. */
+function later<T>() {
+  let give!: (value: T) => void
+  const answer = new Promise<T>((done) => (give = done))
+  return { answer, give }
+}
+
+test('Refresh asks for the leagues again when there are none yet', async () => {
+  let online = false
+  core(divines(3), {
+    leagues: () => {
+      if (!online) throw 'no network'
+      return TWO
+    },
+  })
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toBe('no network')
+  online = true
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(await total('3 divine')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a slow league list does not take the screen from a league already shown', async () => {
+  const list = later<unknown>()
+  core(null, { leagues: () => list.answer, view: (args) => divines((args as { league: string }).league === 'Hardcore' ? 5 : 3) })
+  render(<App />)
+  await act(() => emit('stash-read', 'Hardcore'))
+  expect(await total('5 divine')).toBeTruthy()
+  await act(async () => list.give(TWO))
+  await screen.findByRole('option', { name: 'Standard' })
+  expect(await total('5 divine')).toBeTruthy()
+})
+
+test('an older answer for the same league does not replace a newer one', async () => {
+  const slow = later<unknown>()
+  const answers: unknown[] = [divines(1), slow.answer, divines(3)]
+  core(null, { view: () => answers.shift() })
+  render(<App />)
+  await total('1 divine')
+  await act(() => emit('stash-read', 'Standard'))
+  await act(() => emit('stash-read', 'Standard'))
+  expect(await total('3 divine')).toBeTruthy()
+  await act(async () => slow.give(divines(2)))
+  expect(await total('3 divine')).toBeTruthy()
+})
+
+test('saving a count does not bring back a league the player has left', async () => {
+  const saving = later<void>()
+  const unsure = [{ name: 'Chaos Orb', tab: 'Currency', why: 'shortened' }]
+  core(null, {
+    leagues: () => TWO,
+    view: (args) => ((args as { league: string }).league === 'Hardcore' ? divines(5) : divines(3, unsure)),
+    fill_count: () => saving.answer,
+  })
+  render(<App />)
+  const box = await screen.findByLabelText('Count of Chaos Orb')
+  fireEvent.change(box, { target: { value: '7' } })
+  fireEvent.submit(box)
+  fireEvent.change(screen.getByLabelText('League'), { target: { value: 'Hardcore' } })
+  expect(await total('5 divine')).toBeTruthy()
+  await act(async () => saving.give())
+  expect(await total('5 divine')).toBeTruthy()
+})

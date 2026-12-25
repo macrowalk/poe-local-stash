@@ -1,0 +1,23 @@
+# Scratch files.
+.scratch/
+node_modules
+dist/
+target/
+*.log
+.vite-cache/
+src-tauri/gen/
+*.tsbuildinfo
+# Browser network exports hold login cookies.
+*.har
+__pycache__/
+# Working notes, on this machine only.
+/CLAUDE.md
+/.claude/
+/docs/
+# Secrets and signing keys.
+.env*
+*.key
+*.key.pub
+*.pem
+*.pfx
+*.pass

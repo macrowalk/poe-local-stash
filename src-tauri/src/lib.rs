@@ -1,0 +1,376 @@
+mod disk;
+mod game;
+mod history;
+mod prices;
+pub mod reader;
+mod stash;
+mod value;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Serialize)]
+struct View {
+    prices: prices::Prices,
+    /// `None` until a page of this league is read.
+    valuation: Option<value::Valuation>,
+    history: Vec<history::Point>,
+    /// The older readings a gain can be counted from, newest first.
+    readings: Vec<i64>,
+    gain: Option<value::Gain>,
+    /// The stash pages the key can read.
+    readable: Vec<&'static str>,
+}
+
+/// The league on the screen, which a reading belongs to.
+#[derive(Default)]
+struct Shown(Mutex<String>);
+
+/// The key that reads the stash, or why there is none.
+struct ReadKey(Result<(), String>);
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_local_data_dir().map_err(|e| e.to_string())
+}
+
+fn league_dir(dir: &Path, league: &str) -> PathBuf {
+    dir.join("snapshots")
+        .join(disk::file_name(league).trim_end_matches(".json"))
+}
+
+/// Held while saved stashes or the history are read and changed, so two changes at once cannot undo each other.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The numbers the league's stashes are saved under, newest last.
+fn saved(dir: &Path, league: &str) -> Vec<i64> {
+    let Ok(entries) = std::fs::read_dir(league_dir(dir, league)) else {
+        return Vec::new();
+    };
+    let number = |e: std::fs::DirEntry| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok();
+    let mut all: Vec<i64> = entries.flatten().filter_map(number).collect();
+    all.sort_unstable();
+    all
+}
+
+fn write(dir: &Path, number: i64, snapshot: &stash::Snapshot) -> Result<(), String> {
+    let file = league_dir(dir, &snapshot.league).join(format!("{number}.json"));
+    disk::write(&file, snapshot)
+}
+
+/// Saves a stash as the league's newest. Its number is the time now, or one more than the last number when that is
+/// later: a clock set back does not count.
+fn save(dir: &Path, now: i64, snapshot: &stash::Snapshot) -> Result<(), String> {
+    let last = saved(dir, &snapshot.league).pop();
+    write(dir, last.map_or(now, |last| now.max(last + 1)), snapshot)
+}
+
+fn load(dir: &Path, league: &str, number: i64) -> Result<Option<stash::Snapshot>, String> {
+    let file = league_dir(dir, league).join(format!("{number}.json"));
+    Ok(disk::read(&file)?.filter(|s: &stash::Snapshot| s.source == stash::SCREEN))
+}
+
+/// The league's newest stash and its number.
+fn newest(dir: &Path, league: &str) -> Result<Option<(i64, stash::Snapshot)>, String> {
+    for number in saved(dir, league).into_iter().rev() {
+        if let Some(snapshot) = load(dir, league, number)? {
+            return Ok(Some((number, snapshot)));
+        }
+    }
+    Ok(None)
+}
+
+/// The stash on the screen.
+fn latest(dir: &Path, league: &str) -> Result<Option<stash::Snapshot>, String> {
+    Ok(newest(dir, league)?.map(|(_, snapshot)| snapshot))
+}
+
+/// Pages read less than this apart belong to one reading of the stash.
+const APART_MS: i64 = 600_000;
+/// So many older readings are offered to compare with.
+const MAX_READINGS: usize = 30;
+
+/// The older readings that `now` can be compared with, newest first, each as the number of its last stash. The
+/// reading `now` belongs to is not among them.
+fn readings(dir: &Path, league: &str, now: &stash::Snapshot) -> Result<Vec<i64>, String> {
+    let all = saved(dir, league);
+    let ends = all.windows(2).filter(|w| w[1] - w[0] >= APART_MS);
+    let mut found = Vec::new();
+    for number in ends.map(|w| w[0]).rev() {
+        if load(dir, league, number)?.is_some_and(|old| value::comparable(&old, now)) {
+            found.push(number);
+        }
+        if found.len() == MAX_READINGS {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+/// The reading to compare with: the one picked, else the last from before `today`, else the oldest.
+fn baseline(readings: &[i64], picked: Option<i64>, today: i64) -> Option<i64> {
+    picked
+        .filter(|p| readings.contains(p))
+        .or_else(|| readings.iter().copied().find(|r| *r < today))
+        .or(readings.last().copied())
+}
+
+/// Puts a page into the newest stash.
+fn add_page(dir: &Path, league: &str, now: i64, reads: &reader::Reads) -> Result<(), String> {
+    let _one = one_at_a_time();
+    let before = latest(dir, league)?;
+    save(dir, now, &stash::with_page(before, league, now, reads))
+}
+
+fn fill(dir: &Path, league: &str, taken_at: i64, answer: &stash::Answer) -> Result<(), String> {
+    let _one = one_at_a_time();
+    let (number, mut snapshot) = newest(dir, league)?
+        .filter(|(_, s)| s.taken_at == taken_at)
+        .ok_or("the stash was read again since")?;
+    stash::fill(&mut snapshot, answer)?;
+    write(dir, number, &snapshot)
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
+    let dir = data_dir(&app)?;
+    blocking(move || prices::leagues(&dir, &now_ms, &prices::http)).await
+}
+
+/// What the screen shows of a league. The gain is counted from the reading `since`, or else from the last one before
+/// `today`, the time the player's day began.
+#[tauri::command]
+async fn view(
+    app: AppHandle,
+    shown: State<'_, Shown>,
+    league: String,
+    since: Option<i64>,
+    today: i64,
+) -> Result<View, String> {
+    *shown.0.lock().map_err(|e| e.to_string())? = league.clone();
+    let dir = data_dir(&app)?;
+    blocking(move || {
+        let prices = prices::load(&dir, &league, &now_ms, &prices::http)?;
+        let _one = one_at_a_time();
+        let now = latest(&dir, &league)?;
+        let valuation = now.as_ref().map(|s| value::value(s, &prices.table));
+        let history = history::note(&dir, &league, valuation.as_ref(), &prices.table)?;
+        let readings = now
+            .as_ref()
+            .map_or(Ok(vec![]), |now| readings(&dir, &league, now))?;
+        let gain = match (now, baseline(&readings, since, today)) {
+            (Some(now), Some(since)) => {
+                load(&dir, &league, since)?.map(|old| value::gain(since, &old, &now, &prices.table))
+            }
+            _ => None,
+        };
+        Ok(View {
+            prices,
+            valuation,
+            history,
+            readings,
+            gain,
+            readable: reader::PAGES.iter().map(|p| p.name).collect(),
+        })
+    })
+    .await
+}
+
+/// Saves what the player says of an item the reader was not sure of.
+#[tauri::command]
+async fn fill_count(
+    app: AppHandle,
+    league: String,
+    taken_at: i64,
+    answer: stash::Answer,
+) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    blocking(move || fill(&dir, &league, taken_at, &answer)).await
+}
+
+#[tauri::command]
+fn read_key(key: State<ReadKey>) -> Result<&'static str, String> {
+    key.0.clone().map(|()| game::KEY)
+}
+
+/// One picture, one reading, put into the league's newest stash. Returns the league.
+fn read_page(app: &AppHandle) -> Result<String, String> {
+    let picture = game::picture()?;
+    let league = app
+        .state::<Shown>()
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone();
+    if league.is_empty() {
+        return Err("Choose a league first".into());
+    }
+    let reads = reader::read(&reader::Frame {
+        width: picture.width,
+        height: picture.height,
+        rgb: &picture.rgb,
+    })?;
+    let dir = data_dir(app)?;
+    add_page(&dir, &league, now_ms(), &reads)?;
+    Ok(league)
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .manage(Shown::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let key = game::on_key(move || {
+                let _ = match read_page(&handle) {
+                    Ok(league) => handle.emit("stash-read", league),
+                    Err(why) => handle.emit("read-failed", why),
+                };
+            });
+            app.manage(ReadKey(key));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            leagues, view, fill_count, read_key
+        ])
+        .run(tauri::generate_context!())
+        .expect("the app could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEAGUE: &str = "Conquerors of Wraeclast";
+
+    /// A picture of this page with one item on it.
+    fn read(dir: &Path, now: i64, page: &'static str, count: reader::Count) {
+        let reads = reader::Reads {
+            page,
+            fixed: vec![reader::Reading {
+                name: "Divine Orb",
+                count,
+            }],
+            free: vec![],
+        };
+        add_page(dir, LEAGUE, now, &reads).unwrap();
+    }
+
+    fn shown(dir: &Path) -> stash::Snapshot {
+        latest(dir, LEAGUE).unwrap().unwrap()
+    }
+
+    #[test]
+    fn only_the_league_asked_for_is_shown() {
+        let dir = disk::TestDir::new("league");
+        assert_eq!(latest(&dir.0, LEAGUE).unwrap(), None);
+        read(&dir.0, 1000, "Currency", reader::Count::Exact(5));
+        assert!(latest(&dir.0, LEAGUE).unwrap().is_some());
+        assert_eq!(latest(&dir.0, "Standard").unwrap(), None);
+    }
+
+    #[test]
+    fn a_page_is_shown_after_the_clock_went_back() {
+        let dir = disk::TestDir::new("clock-back");
+        read(&dir.0, 2000, "Currency", reader::Count::Exact(5));
+        read(&dir.0, 1000, "Ritual", reader::Count::Exact(6));
+        assert_eq!(shown(&dir.0).pages.len(), 2);
+    }
+
+    #[test]
+    fn a_file_imported_by_an_older_build_is_passed_over() {
+        let dir = disk::TestDir::new("old-import");
+        read(&dir.0, 1000, "Currency", reader::Count::Exact(5));
+        let mut imported = shown(&dir.0);
+        imported.source = "file".into();
+        imported.taken_at = 2000;
+        save(&dir.0, 2000, &imported).unwrap();
+        assert_eq!(shown(&dir.0).taken_at, 1000);
+    }
+
+    const MIN: i64 = 60_000;
+
+    #[test]
+    fn pages_read_in_a_row_are_one_reading_to_compare_with() {
+        let dir = disk::TestDir::new("readings");
+        for (at, count) in [(0, 1), (8, 2), (16, 3), (60, 4), (200, 5), (205, 6)] {
+            read(&dir.0, at * MIN, "Currency", reader::Count::Exact(count));
+        }
+        let now = shown(&dir.0);
+        assert_eq!(
+            readings(&dir.0, LEAGUE, &now).unwrap(),
+            [60 * MIN, 16 * MIN]
+        );
+    }
+
+    #[test]
+    fn a_reading_with_no_page_in_common_is_not_offered() {
+        let dir = disk::TestDir::new("readings-none");
+        read(&dir.0, 0, "Currency", reader::Count::Exact(1));
+        let mut now = shown(&dir.0);
+        now.pages[0].slots = 0;
+        read(&dir.0, 60 * MIN, "Currency", reader::Count::Exact(1));
+        assert!(readings(&dir.0, LEAGUE, &now).unwrap().is_empty());
+    }
+
+    #[test]
+    fn compares_with_the_reading_picked_else_the_last_before_today_else_the_oldest() {
+        let all = [50, 40, 30, 20];
+        assert_eq!(baseline(&all, Some(40), 35), Some(40));
+        assert_eq!(baseline(&all, Some(41), 35), Some(30));
+        assert_eq!(baseline(&all, None, 35), Some(30));
+        assert_eq!(baseline(&all, None, 10), Some(20));
+        assert_eq!(baseline(&[], None, 10), None);
+    }
+
+    #[test]
+    fn answers_and_readings_at_once_all_stay() {
+        let dir = disk::TestDir::new("at-once");
+        std::thread::scope(|s| {
+            for page in reader::PAGES.iter().map(|p| p.name) {
+                let dir = &dir.0;
+                s.spawn(move || read(dir, 1000, page, reader::Count::Exact(1)));
+            }
+        });
+        assert_eq!(shown(&dir.0).pages.len(), reader::PAGES.len());
+    }
+
+    #[test]
+    fn an_answer_goes_into_the_stash_that_is_shown() {
+        let dir = disk::TestDir::new("fill");
+        read(
+            &dir.0,
+            2000,
+            "Currency",
+            reader::Count::Unsure(reader::Why::Shortened),
+        );
+        let answer = |count| stash::Answer {
+            tab: "Currency".into(),
+            slot: None,
+            name: "Divine Orb".into(),
+            count,
+        };
+        assert!(fill(&dir.0, LEAGUE, 1999, &answer(7)).is_err());
+        fill(&dir.0, LEAGUE, 2000, &answer(7)).unwrap();
+        assert_eq!(shown(&dir.0).items[0].stack, 7);
+        assert_eq!(shown(&dir.0).unsure, []);
+    }
+}
