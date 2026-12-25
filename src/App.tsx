@@ -363,7 +363,7 @@ export function App() {
               <li>Press <kbd>{key || 'F9'}</kbd></li>
             </ol>
             <p className="quiet">Tabs it can read: {shown.readable.join(', ')}</p>
-            <p className="quiet">Made for the game at 1440 pixels high. Other sizes, 1080p too, are new: check the counts.</p>
+            <p className="quiet">The game window must be 900 to 2880 pixels high, 1080p for example.</p>
           </div>
         )}
         {table && worth && (

@@ -6,8 +6,8 @@ See what your *Path of Exile 2* stash is worth. Open a stash tab, press F9, done
 
 ### [⬇ Download for Windows](https://github.com/macrowalk/poe-local-stash/releases/latest/download/poe-local-stash.exe)
 
-Free, no login, nothing to install. **Your game has to run at 1440 pixels high** (2560x1440 or 3440x1440, for example).
-1080p and 4K don't work yet.
+Free, no login, nothing to install. Works with the game at 1080p or 1440p, ultrawide too. 4K and other sizes should work, but
+I haven't been able to try them. If yours doesn't, [tell me](https://github.com/macrowalk/poe-local-stash/issues).
 
 ## Getting started
 

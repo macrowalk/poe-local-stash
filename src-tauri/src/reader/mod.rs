@@ -20,7 +20,7 @@ pub use pages::{Page, PAGES};
 
 /// The slot map and the art were measured at this window height.
 const HEIGHT: usize = 1440;
-/// The window heights that can be read. Only `HEIGHT` has been tried in the game.
+/// The window heights that can be read. `HEIGHT` and 1080 have been tried on the game's own pictures.
 const HEIGHTS: std::ops::RangeInclusive<usize> = 900..=2880;
 /// The stash is within this many pixels of the window's left edge, at `HEIGHT`.
 const PANEL: usize = 880;
@@ -31,18 +31,11 @@ pub struct Frame<'a> {
     pub width: usize,
     pub height: usize,
     pub rgb: &'a [u8],
-    /// Whether this is a resized copy and not the picture as taken.
-    copy: bool,
 }
 
 impl<'a> Frame<'a> {
     pub fn new(width: usize, height: usize, rgb: &'a [u8]) -> Self {
-        Frame {
-            width,
-            height,
-            rgb,
-            copy: false,
-        }
+        Frame { width, height, rgb }
     }
 }
 
@@ -88,9 +81,8 @@ const TEXT: (usize, usize) = (10, 23);
 
 /// A frame's bright line is at least this much lighter than the dark one inside it.
 const FRAME_STEP: i32 = 20;
-/// The same in a copy brought to `HEIGHT`, whose thin lines are blurred. Set on the 1440 frames drawn at 900 to 1200
-/// high, where 7 finds all 455 slots and at most a third of another page's.
-const FRAME_STEP_COPY: i32 = 7;
+/// The same away from `HEIGHT`. In the owner's frames at 1080 the lines are as clear as at 1440.
+const FRAME_STEP_ELSEWHERE: i32 = 10;
 
 /// The part of every side of a frame that shows when nothing is in front of it; less with a group icon on its corner
 /// (measured on Ritual: 0.84 or more).
@@ -123,24 +115,46 @@ impl Frame<'_> {
     }
 
     /// How much of its frame each side of the slot shows at least: a bright line with a dark one just inside it.
+    /// Away from `HEIGHT` the game puts each line on a whole pixel next to its place in the slot map.
     fn shown(&self, s: &Slot) -> f32 {
-        let step = if self.copy {
-            FRAME_STEP_COPY
+        let own = self.height == HEIGHT;
+        let scale = self.height as f32 / HEIGHT as f32;
+        let (left, top) = taken_at(scale, s.x, s.y);
+        let (right, bottom) = taken_at(scale, s.x + s.w, s.y + s.h);
+        let (slack, gaps, step) = if own {
+            (0, 2..=2, FRAME_STEP)
         } else {
-            FRAME_STEP
+            (1, 1..=scale.ceil() as usize + 1, FRAME_STEP_ELSEWHERE)
         };
-        let (x, y, w, h) = (s.x, s.y, s.w, s.h);
-        let side = |length: usize, pair: &dyn Fn(usize) -> [(usize, usize); 2]| {
-            let shows = |&k: &usize| {
-                let [bright, dark] = pair(k);
-                self.light(bright.0, bright.1) - self.light(dark.0, dark.1) >= step
+        let light = |along: usize, across: usize, upright: bool| {
+            let (x, y) = if upright {
+                (across, along)
+            } else {
+                (along, across)
             };
-            (6..length - 6).filter(shows).count() as f32 / (length - 12) as f32
+            if x < self.width && y < self.height {
+                self.light(x, y)
+            } else {
+                0
+            }
         };
-        side(h, &|k| [(x, y + k), (x + 2, y + k)])
-            .min(side(h, &|k| [(x + w, y + k), (x + w - 2, y + k)]))
-            .min(side(w, &|k| [(x + k, y), (x + k, y + 2)]))
-            .min(side(w, &|k| [(x + k, y + h), (x + k, y + h - 2)]))
+        // `inward` tells on which side of the line the dark one is.
+        let side = |line: usize, from: usize, to: usize, upright: bool, inward: bool| {
+            let places = from + 6..to - 6;
+            (line - slack..=line + slack)
+                .flat_map(|line| gaps.clone().map(move |gap| (line, gap)))
+                .map(|(line, gap)| {
+                    let dark = if inward { line + gap } else { line - gap };
+                    let shows =
+                        |&k: &usize| light(k, line, upright) - light(k, dark, upright) >= step;
+                    places.clone().filter(shows).count() as f32 / places.len() as f32
+                })
+                .fold(0.0, f32::max)
+        };
+        side(left, top, bottom, true, true)
+            .min(side(right, top, bottom, true, false))
+            .min(side(top, left, right, false, true))
+            .min(side(bottom, left, right, false, false))
     }
 
     /// The part of the page's slots whose frames are where the page has them.
@@ -232,13 +246,13 @@ impl Panel {
             width: self.width,
             height: self.height,
             rgb: &self.rgb,
-            copy: true,
         }
     }
 }
 
 /// One stash page in the picture.
 struct View<'a> {
+    taken: &'a Frame<'a>,
     /// The stash at `HEIGHT`, where the slot map fits.
     panel: &'a Frame<'a>,
     /// The counts, in the picture as taken.
@@ -253,10 +267,11 @@ impl<'a> View<'a> {
         let starts: Vec<_> = page
             .slots
             .iter()
-            .filter(|s| panel.uncovered(s) && panel.blueness(s) >= NAVY)
+            .filter(|s| taken.uncovered(s) && panel.blueness(s) >= NAVY)
             .map(|s| taken_at(scale, s.x + TEXT.0, s.y + TEXT.1))
             .collect();
         View {
+            taken,
             panel,
             text: Text::new(taken, &starts),
             scale,
@@ -264,7 +279,7 @@ impl<'a> View<'a> {
     }
 
     fn count(&self, slot: &Slot) -> Count {
-        if !self.panel.uncovered(slot) {
+        if !self.taken.uncovered(slot) {
             return Count::Unsure(Why::Covered);
         }
         match self.panel.blueness(slot) {
@@ -282,7 +297,7 @@ impl<'a> View<'a> {
     /// What a free slot holds; `None` when it is empty.
     fn free(&self, slot: &Slot, centre: bool) -> Option<Held> {
         let held = |found, count| Some(Held { found, count });
-        if !self.panel.uncovered(slot) {
+        if !self.taken.uncovered(slot) {
             return held(Found::Unknown, Count::Unsure(Why::Covered));
         }
         if self.panel.blueness(slot) <= PLAIN && self.panel.brightest(slot) < 110 {
@@ -346,7 +361,7 @@ pub fn read(frame: &Frame) -> Result<Reads, String> {
     };
     let (share, page) = PAGES
         .iter()
-        .map(|page| (panel.share(page), page))
+        .map(|page| (frame.share(page), page))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .expect("there are pages");
     if share < MIN_SHARE {

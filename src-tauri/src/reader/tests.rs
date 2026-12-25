@@ -606,6 +606,110 @@ fn refuses_what_it_was_not_measured_for() {
     assert!(p.read().is_err());
 }
 
+/// The owner's frames of 2026-12-25 with the game at 1920x1080, all but Essence. The counts were read from the frames by
+/// Claude before looking at the reader's, and nothing about the digits was learned from these frames.
+const PAGES_AT_1080: [(&str, &[u8], &str); 12] = [
+    (
+        "Currency",
+        include_bytes!("../../../fixtures/screens/1080/currency.png"),
+        "34 51 14 15 59 18 99 32 3 331 18 2 113 32 1 71 78 11 12 - 387 - - 34 28 5 16 64 195 37 47 97 1890 - 2 6 4",
+    ),
+    (
+        "Fragments",
+        include_bytes!("../../../fixtures/screens/1080/fragments.png"),
+        "- - - 445 - - 5 - - - - - - - 1",
+    ),
+    (
+        "Abyss",
+        include_bytes!("../../../fixtures/screens/1080/abyss.png"),
+        "- - - 25 2 1 5 - - - 14 - 2 2 2 2 3 1 - 3",
+    ),
+    (
+        "Runes",
+        include_bytes!("../../../fixtures/screens/1080/runes.png"),
+        "2 1 24 7 1 20 - - 17 1 1 25 2 1 19 - 1 20 - - 8 - - 9 - 1 17 1 - 10 1 - 18 - 2 8 - - - - - - - - 2 3 4 - 3 1 1 1 - 1 1 2 1 5 1 - - - 1 - 3",
+    ),
+    (
+        "Kalguuran Runes",
+        include_bytes!("../../../fixtures/screens/1080/kalguuran-runes.png"),
+        "2 1 - 2 - - 3 - - - 3 - - - - - - 5 2 - 2 6 3 1 - 9 1 - - - - - - - - 1 - - - - - - - - 2 - 1 - - - - - - - - - - - - 2 -",
+    ),
+    (
+        "Soul Cores",
+        include_bytes!("../../../fixtures/screens/1080/soul-cores.png"),
+        "- - 1 - - 3 - - - - 1 1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -",
+    ),
+    (
+        "Idols",
+        include_bytes!("../../../fixtures/screens/1080/idols.png"),
+        "- 1 2 2 1 2 - - 2 - - 1 - - - - - - 1 - - - - - - - 1 - - - 2 1",
+    ),
+    (
+        "Ancient Augments",
+        include_bytes!("../../../fixtures/screens/1080/ancient-augments.png"),
+        "- - - - - - - - - - - - - - - - -",
+    ),
+    (
+        "Ritual",
+        include_bytes!("../../../fixtures/screens/1080/ritual.png"),
+        "- 1 5 17 17 6 - - 2 4 - - - - - - 17 2 - - 1 - 17 - - - -",
+    ),
+    (
+        "Delirium",
+        include_bytes!("../../../fixtures/screens/1080/delirium.png"),
+        "- - - 15 12 6 1 1 1 2 5 - - - - - - - - - - - - - - - - - -",
+    ),
+    (
+        "Expedition",
+        include_bytes!("../../../fixtures/screens/1080/expedition.png"),
+        "57 4 - - 2 36K 43 - 25 12 11 - - - - 4 10 8 12 2 - - 1 - - 2 10 7 2",
+    ),
+    (
+        "Breach",
+        include_bytes!("../../../fixtures/screens/1080/breach.png"),
+        "- - 2 - - - - - - - 5 - - - - - - - - - - - - - - - - -",
+    ),
+];
+
+#[test]
+fn reads_the_games_own_pages_at_1080() {
+    for (name, png, counts) in PAGES_AT_1080 {
+        let mut p = Picture::blank_at(1080);
+        p.paste(png, 0, 113);
+        let reads = read(&p.frame()).unwrap();
+        assert_eq!(reads.page, name);
+        let got: Vec<_> = reads.fixed.iter().map(|r| r.count).collect();
+        let truth: Vec<_> = counts
+            .split(' ')
+            .map(|c| match (c, c.strip_suffix('K')) {
+                ("-", _) => Empty,
+                (_, Some(thousands)) => Exact(thousands.parse::<u32>().unwrap() * 1000),
+                _ => Exact(c.parse().unwrap()),
+            })
+            .collect();
+        assert_eq!(got, truth, "{name}");
+        if name == "Currency" {
+            // The centre holds a jewel, which poe.ninja does not price. An item may be asked about, the right one first.
+            let free = reads.free.iter().map(|h| match &h.found {
+                Found::Item(name) => *name,
+                Found::OneOf(names) => names[0],
+                Found::Unknown => "?",
+            });
+            let truth = [
+                "?",
+                "Auric Gold",
+                "Sanguine Iron",
+                "Crimson Iron",
+                "Bloodvial of Sevira",
+                "Bloodvial of Rithva",
+                "Bloodvial of Komaki",
+                "Bloodvial of Eldra",
+            ];
+            assert_eq!(free.collect::<Vec<_>>(), truth);
+        }
+    }
+}
+
 /// Not the game's own picture: a 1440 one drawn at another height, with each count written again as the font gives it there.
 fn at_height(clean: &Picture, height: usize, wide: (usize, usize)) -> Picture {
     let scale = height as f32 / HEIGHT as f32;
