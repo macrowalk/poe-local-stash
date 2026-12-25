@@ -10,10 +10,6 @@ src-tauri/gen/
 # Browser network exports hold login cookies.
 *.har
 __pycache__/
-# Working notes, on this machine only.
-/CLAUDE.md
-/.claude/
-/docs/
 # Secrets and signing keys.
 .env*
 *.key
