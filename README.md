@@ -1,3 +1,5 @@
+<img src="img/icon.png" alt="" width="112"/>
+
 # PoE Local Stash
 
 See what your *Path of Exile 2* stash is worth. Open a stash tab, press F9, done.
