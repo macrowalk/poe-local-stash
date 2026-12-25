@@ -37,14 +37,14 @@ poe.ninja.
 Read your other tabs the same way and they add up. You can see which tabs hold your wealth, how it changes over time, and
 how long ago you read each tab. Click a tab to see only its items.
 
-<img src="img/tabs.png" alt="The total, a chart of it over time, and the value of each tab" width="226"/>
+<img src="img/tabs.png" alt="The total, a chart of it over time, and the value of each tab" width="234"/>
 
 ### What came in and what you spent
 
 Read your tabs before you play and again after. *Gained* lists every item you picked up or used. Both readings are counted
 at today's prices, so you see your own loot and spending, not the market moving.
 
-<img src="img/gained.png" alt="Items gained and spent between two readings: 8 Divine Orbs spent, small gains elsewhere" width="830"/>
+<img src="img/gained.png" alt="A good farming day: 37.6 divine gained since the evening before, item by item" width="830"/>
 
 ### It asks when it isn't sure
 
