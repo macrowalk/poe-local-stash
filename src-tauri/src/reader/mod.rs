@@ -90,7 +90,8 @@ const MAX_INK: usize = 12;
 /// The background columns between two digits, at most. Measured on all test pictures.
 const MAX_GAP: usize = 1;
 /// A decimal point: the first row it can be in, the white pixels it has at least, and how much further on the next
-/// digit stands. Estimated from the size of the digits, not measured.
+/// digit stands. Set wide
+/// around the one real point seen: rows 14 and 15, four white pixels, the next digit 4 further on.
 const POINT_TOP: usize = 10;
 const MIN_POINT: usize = 2;
 const POINT_WIDTH: usize = 6;

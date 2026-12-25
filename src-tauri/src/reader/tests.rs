@@ -376,7 +376,24 @@ fn a_shortened_count_is_taken_in_thousands() {
     assert_eq!(count_of(&p.read().unwrap(), "Regal Shard"), Exact(34_000));
 }
 
-/// Drawn from the digit patterns. The point is made up, in several sizes: no picture of a real one is at hand.
+/// The real "35.2K" from the owner's Expedition page of 2026-12-25, over the Regal Shard's 2.
+#[test]
+fn a_real_count_with_a_point_is_read() {
+    let slot = PAGES[0]
+        .slots
+        .iter()
+        .find(|s| s.name == "Regal Shard")
+        .unwrap();
+    let mut p = Picture::currency();
+    p.paste(
+        include_bytes!("../../../fixtures/screens/35.2k.png"),
+        slot.x + 6,
+        slot.y + 5,
+    );
+    assert_eq!(count_of(&p.read().unwrap(), "Regal Shard"), Exact(35_200));
+}
+
+/// Drawn from the digit patterns, with points of several sizes; the real one is 2 wide.
 #[test]
 fn a_shortened_count_with_a_point_is_read_or_unsure_but_never_wrong() {
     let slot = PAGES[0]
