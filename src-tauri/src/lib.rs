@@ -4,6 +4,7 @@ mod history;
 mod prices;
 pub mod reader;
 mod stash;
+mod update;
 mod value;
 
 use std::path::{Path, PathBuf};
@@ -212,6 +213,20 @@ fn read_key(key: State<ReadKey>) -> Result<&'static str, String> {
     key.0.clone().map(|()| game::KEY)
 }
 
+/// The version of a newer release, if there is one.
+#[tauri::command]
+async fn check_update() -> Result<Option<String>, String> {
+    blocking(|| Ok(update::check()?.map(|note| note.version))).await
+}
+
+/// Replaces this app by the newest release and starts that.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    blocking(update::install).await?;
+    app.exit(0);
+    Ok(())
+}
+
 /// One picture, one reading, put into the league's newest stash. Returns the league.
 fn read_page(app: &AppHandle) -> Result<String, String> {
     let picture = game::picture()?;
@@ -238,6 +253,14 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Shown::default())
         .setup(|app| {
+            // After an update the old app may still be closing, and it holds the key until it is gone.
+            if let Ok(exe) = std::env::current_exe() {
+                let updated = std::env::args().any(|a| a == update::UPDATED);
+                update::clear_old(
+                    &exe,
+                    std::time::Duration::from_secs(if updated { 5 } else { 0 }),
+                );
+            }
             let handle = app.handle().clone();
             let key = game::on_key(move || {
                 let _ = match read_page(&handle) {
@@ -249,7 +272,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            leagues, view, fill_count, read_key
+            leagues,
+            view,
+            fill_count,
+            read_key,
+            check_update,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");

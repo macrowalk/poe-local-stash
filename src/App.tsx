@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { fillCount, leagues, onReading, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, type View } from './api.ts'
+import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, type View } from './api.ts'
 import { Chart } from './Chart.tsx'
 import { ago, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
@@ -173,6 +173,37 @@ function Items({ rows, unit, gained = false, children }: { rows: Row[]; unit: st
   )
 }
 
+/** Offers a newer version. A look that failed is told quietly; one that could not be put in place is not. */
+function Update() {
+  const [version, setVersion] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [unchecked, setUnchecked] = useState('')
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    checkUpdate().then(setVersion, (e) => setUnchecked(String(e)))
+  }, [])
+  async function install() {
+    setBusy(true)
+    setProblem('')
+    try {
+      await installUpdate()
+    } catch (e) {
+      setProblem(String(e))
+      setBusy(false)
+    }
+  }
+  if (unchecked) return <p className="update quiet">Could not check for updates: {unchecked}</p>
+  if (!version) return null
+  return (
+    <p className="update">
+      <button disabled={busy} title="Downloads it, then restarts the app" onClick={() => void install()}>
+        {busy ? `Updating to ${version}…` : `Update to ${version}`}
+      </button>
+      {problem && <span role="alert" className="problem">Could not update: {problem}</span>}
+    </p>
+  )
+}
+
 export function App() {
   const [list, setList] = useState<League[]>([])
   const [league, setLeague] = useState('')
@@ -276,6 +307,7 @@ export function App() {
         </select>
         <button title="Refresh prices" onClick={refresh}>Refresh</button>
       </header>
+      <Update />
       {keyProblem && <p className="problem">{keyProblem}</p>}
       {problem && <p role="alert" className="problem">{problem}</p>}
       <div className="body">

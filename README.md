@@ -30,6 +30,10 @@ Prices are asked for only when you do something, are kept on disk, and are fetch
 after a failed try. When up to three of poe.ninja's 15 lists fail, those keep their old prices and are named at the top.
 The league list is kept for an hour.
 
+**Updates.** The app is one `.exe` with no installer. When it starts it asks this repo's GitHub Releases for a newer
+version, and a click downloads it, puts it in the old one's place and restarts. It takes only releases signed with the
+maker's key. Keep the `.exe` in a folder you can write to, not in Program Files.
+
 The reader alone, on a saved screenshot, from `src-tauri/`:
 `cargo run --example read_page -- <full-window screenshot, 1440 high>.png`.
 
@@ -44,9 +48,11 @@ npm run typecheck
 npm run lint
 ```
 
-The Windows `.exe`, built on Linux (needs clang, lld, llvm and cargo-xwin; it lands in
-`src-tauri/target/x86_64-pc-windows-msvc/release/`):
+The Windows `.exe`, built on Linux (needs clang, lld, llvm and cargo-xwin). The first makes the files in `dist-release/`; the
+second also makes a draft release from them, which nobody sees until it is published on GitHub. Raise the version in
+`src-tauri/Cargo.toml` first. Both need the signing key.
 
 ```bash
-npx tauri build --no-bundle --runner cargo-xwin --target x86_64-pc-windows-msvc
+scripts/release.sh --build-only
+scripts/release.sh
 ```

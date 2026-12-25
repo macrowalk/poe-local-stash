@@ -1,6 +1,7 @@
 [package]
 name = "poe-local-stash"
-version = "0.0.0"
+# The app's version; a release raises it.
+version = "0.1.0"
 edition = "2021"
 publish = false
 description = "A local wealth tracker for a Path of Exile 2 stash"
@@ -18,6 +19,9 @@ tauri = { version = "~2.12", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = "3"
+minisign-verify = "0.3.2"
+semver = "1"
+sha2 = "0.10"
 
 # The version tauri uses.
 [target.'cfg(windows)'.dependencies]

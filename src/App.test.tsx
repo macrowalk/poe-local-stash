@@ -21,6 +21,7 @@ function core(view: unknown, more: Answers = {}) {
     leagues: () => [{ id: 'Standard', name: 'Standard' }],
     view: () => view,
     read_key: () => 'F9',
+    check_update: () => null,
     ...more,
   }
   mockWindows('main')
@@ -345,4 +346,35 @@ test('saving a count does not bring back a league the player has left', async ()
   expect(await total('5 divine')).toBeTruthy()
   await act(async () => saving.give())
   expect(await total('5 divine')).toBeTruthy()
+})
+
+test('a newer version is offered, and one that cannot be put in place says why', async () => {
+  let asked = 0
+  core(divines(3), {
+    check_update: () => '0.2.0',
+    install_update: () => {
+      asked++
+      throw 'the folder cannot be written to'
+    },
+  })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Update to 0.2.0' }))
+  expect(await screen.findByText(/the folder cannot be written to/)).toBeTruthy()
+  expect(asked).toBe(1)
+  expect(screen.getByRole('button', { name: 'Update to 0.2.0' })).toHaveProperty('disabled', false)
+})
+
+test('with no newer version nothing is offered', async () => {
+  core(divines(3))
+  render(<App />)
+  expect(await total('3 divine')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Update/ })).toBeNull()
+})
+
+test('a failed look for updates is told quietly and does not stop the app', async () => {
+  core(divines(3), { check_update: () => { throw 'no network' } })
+  render(<App />)
+  expect(await total('3 divine')).toBeTruthy()
+  expect(await screen.findByText(/Could not check for updates: no network/)).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
 })

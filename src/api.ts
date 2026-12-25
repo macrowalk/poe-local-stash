@@ -58,6 +58,10 @@ export const fillCount = (league: string, takenAt: number, answer: Answer) =>
   invoke<void>('fill_count', { league, takenAt, answer })
 /** The key that reads the stash; fails with the reason when it cannot be used. */
 export const readKey = () => invoke<string>('read_key')
+/** The version of a newer release, or null. */
+export const checkUpdate = () => invoke<string | null>('check_update')
+/** Puts the newer release in this app's place and restarts. */
+export const installUpdate = () => invoke<void>('install_update')
 /** Hears of each press of the key. Returns what stops it. */
 export function onReading(read: (league: string) => void, failed: (why: string) => void) {
   const heard = [
