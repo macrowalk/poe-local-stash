@@ -7,10 +7,11 @@ export const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { mo
 export const time = (ms: number) =>
   new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-export function ago(ms: number, now = Date.now()) {
+/** How long ago, as short as it goes: now, 5m, 3h, 2d. */
+export function age(ms: number, now: number) {
   const minutes = Math.floor((now - ms) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes} min ago`
-  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`
-  return `${Math.floor(minutes / 1440)} days ago`
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)}h`
+  return `${Math.floor(minutes / 1440)}d`
 }

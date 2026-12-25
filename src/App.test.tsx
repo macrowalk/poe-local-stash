@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 
 afterEach(async () => {
@@ -81,7 +81,7 @@ test('says so when prices are old because a refresh failed', async () => {
   core({ prices: { ...prices, refreshError: 'no network' }, valuation: null, history: [], readable: [] })
   render(<App />)
   expect(await screen.findByText(/could not refresh: no network/)).toBeTruthy()
-  expect(screen.getByText('No stash read for this league yet.')).toBeTruthy()
+  expect(screen.getByText('No stash read for this league yet')).toBeTruthy()
 })
 
 test('a reading made with the key shows by itself, and a failed one keeps the stash and says why', async () => {
@@ -137,7 +137,8 @@ test('a click on a tab shows only its items, and a second click shows all again'
 test('names the tabs not read yet', async () => {
   core(divines(3))
   render(<App />)
-  expect((await screen.findByText(/^Not read yet/)).textContent).toBe('Not read yet: Ritual')
+  const unread = (await screen.findAllByText('not read')).map((e) => e.parentElement!.textContent)
+  expect(unread).toEqual(['Ritualnot read'])
 })
 
 test('the chart comes with the second point', async () => {
@@ -398,4 +399,33 @@ test('Refresh also looks for a newer version, and a failed look is forgotten onc
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
   expect(await screen.findByRole('button', { name: 'Update to 1.1.0' })).toBeTruthy()
   expect(screen.queryByText(/Could not check for updates/)).toBeNull()
+})
+
+test('with nothing read yet the screen says what to do, with the key that works', async () => {
+  core({ ...divines(0), valuation: null }, { read_key: () => 'F8' })
+  render(<App />)
+  expect(await screen.findByText('No stash read for this league yet')).toBeTruthy()
+  const steps = screen.getAllByRole('listitem').map((e) => e.textContent)
+  expect(steps).toEqual(['Open your stash in Path of Exile 2', 'Click a tab, such as Currency', 'Press F8'])
+  expect(screen.getByText('Tabs it can read: Currency, Ritual')).toBeTruthy()
+})
+
+test('each tab shows how long ago it was read, and that goes on by itself', async () => {
+  const start = Date.now()
+  const view = divines(3)
+  view.valuation.tabs[0]!.at = start - 5 * 60_000
+  core(view)
+  const every = vi.spyOn(globalThis, 'setInterval')
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  try {
+    render(<App />)
+    expect(await screen.findByText('5m')).toBeTruthy()
+    clock.mockReturnValue(start + 2 * 3_600_000)
+    const tick = every.mock.calls.find(([, ms]) => ms === 30_000)![0] as () => void
+    act(() => tick())
+    expect(screen.getByText('2h')).toBeTruthy()
+  } finally {
+    clock.mockRestore()
+    every.mockRestore()
+  }
 })

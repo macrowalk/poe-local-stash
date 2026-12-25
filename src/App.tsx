@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { checkUpdate, fillCount, installUpdate, leagues, onReading, openRepo, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Chart } from './Chart.tsx'
-import { ago, amount, signed, time, whole } from './format.ts'
+import { age, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
 import { zoomKeys } from './zoom.ts'
 
@@ -69,8 +69,20 @@ function UnsureRow({ unsure, save }: { unsure: Unsure; save: (name: string, coun
   )
 }
 
-/** Each stash tab's part of the value. Clicking one shows only its items. */
-function Tabs({ worth, only, pick }: { worth: Valuation; only: string | null; pick: (tab: string) => void }) {
+/** Each stash tab's part of the value and how long ago it was read, then the tabs not read yet. Clicking one that was
+ * read shows only its items. */
+function Tabs({ worth, unread, only, pick }: {
+  worth: Valuation
+  unread: string[]
+  only: string | null
+  pick: (tab: string) => void
+}) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(timer)
+  }, [worth])
   const most = Math.max(...worth.tabs.map((t) => t.value), 0)
   return (
     <nav className="tabs">
@@ -79,13 +91,20 @@ function Tabs({ worth, only, pick }: { worth: Valuation; only: string | null; pi
         <button
           key={t.name}
           aria-pressed={only === t.name}
-          title={`Read ${ago(t.at)}, ${time(t.at)}`}
+          title={`Read ${time(t.at)}`}
           onClick={() => pick(only === t.name ? '' : t.name)}
         >
           <span>{t.name}</span>
+          <span className="age">{age(t.at, now)}</span>
           <span className="number">{amount(t.value)}</span>
           <span className="bar" style={{ width: `${most && (t.value / most) * 100}%` }} />
         </button>
+      ))}
+      {unread.map((name) => (
+        <div key={name} className="unread">
+          <span>{name}</span>
+          <span className="age">not read</span>
+        </div>
       ))}
     </nav>
   )
@@ -335,7 +354,18 @@ export function App() {
       {keyProblem && <p className="problem">{keyProblem}</p>}
       {problem && <p role="alert" className="problem">{problem}</p>}
       <div className="body">
-        {table && !worth && <p className="empty">No stash read for this league yet.</p>}
+        {table && !worth && (
+          <div className="empty">
+            <h1>No stash read for this league yet</h1>
+            <ol>
+              <li>Open your stash in Path of Exile 2</li>
+              <li>Click a tab, such as Currency</li>
+              <li>Press <kbd>{key || 'F9'}</kbd></li>
+            </ol>
+            <p className="quiet">Tabs it can read: {shown.readable.join(', ')}</p>
+            <p className="quiet">The game window must be 1440 pixels high.</p>
+          </div>
+        )}
         {table && worth && (
           <>
             <aside className="side">
@@ -362,6 +392,7 @@ export function App() {
               )}
               <Tabs
                 worth={worth}
+                unread={unread}
                 only={gain && gained ? null : picked}
                 pick={(tab) => {
                   setGained(false)
@@ -386,7 +417,6 @@ export function App() {
               {unknown > 0 && (
                 <p className="quiet">{unknown} {unknown === 1 ? 'item' : 'items'} in free slots not recognised</p>
               )}
-              {unread.length > 0 && <p className="quiet">Not read yet: {unread.join(', ')}</p>}
             </aside>
             {gain && gained ? <Items key="gained" rows={gains} unit={table.primary} gained /> : <Items key={`tab ${picked}`} rows={rows} unit={table.primary}>
               {unsure.map((u) => (
