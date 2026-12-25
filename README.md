@@ -2,7 +2,7 @@
 
 See what your *Path of Exile 2* stash is worth. Open a stash tab, press F9, done.
 
-<img src="img/all.png" alt="The app showing a stash worth 442.6 divine" width="830"/>
+<img src="img/all.png" alt="The app showing a stash worth 435.6 divine" width="830"/>
 
 ### [⬇ Download for Windows](https://github.com/macrowalk/poe-local-stash/releases/latest/download/poe-local-stash.exe)
 
@@ -23,7 +23,7 @@ Free, no login, nothing to install. **Your game has to run at 1440 pixels high**
 
 Press F9 with this open:
 
-<img src="fixtures/screens/currency.png" alt="A Currency stash tab in the game" width="600"/>
+<img src="fixtures/screens/currency-2.png" alt="A Currency stash tab in the game" width="600"/>
 
 and you get this:
 
@@ -39,26 +39,22 @@ how long ago you read each tab. Click a tab to see only its items.
 
 <img src="img/tabs.png" alt="The total, a chart of it over time, and the value of each tab" width="226"/>
 
-### What you made today
+### What came in and what you spent
 
-Read your tabs before you play and again after. *Gained* shows what came in and what you used up. Both are counted at
-today's prices, so it's your loot you see and not the market moving.
+Read your tabs before you play and again after. *Gained* lists every item you picked up or used. Both readings are counted
+at today's prices, so you see your own loot and spending, not the market moving.
 
-<img src="img/gained.png" alt="The list of items gained since yesterday" width="830"/>
+<img src="img/gained.png" alt="Items gained and spent between two readings: 8 Divine Orbs spent, small gains elsewhere" width="830"/>
 
 ### It asks when it isn't sure
 
 Some items look almost the same. When the app can't tell which one you have, or can't read a number, it puts the item at the
 top in orange and leaves it out of the total until you answer.
 
-<img src="img/unsure.png" alt="An orange row asking which item it is" width="713"/>
-
 ### It keeps itself up to date
 
 When there is a new version, an *Update* button appears. One click and the app restarts as the new one, with everything you
 had.
-
-<sub>The stash in these pictures is real. The chart and the older reading in <i>Gained</i> are made up.</sub>
 
 ## Questions
 
