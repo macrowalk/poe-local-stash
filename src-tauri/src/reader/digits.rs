@@ -24,9 +24,15 @@ const MAX_MISS: f32 = 0.06;
 const MAX_MISS_ELSEWHERE: f32 = 0.12;
 /// After the last digit, anything this close to a digit makes the count unsure.
 const MAYBE_MISS: f32 = 0.60;
+/// The same in a picture cut off at white, where a glow passes for the white of a digit: `apart` instead of `miss`.
+/// Measured on the same pages: 0.76 or more where a count ends.
+const MAYBE_APART: f32 = 0.70;
 /// After the last digit, this many pixels that look like text make the count unsure, whatever the symbol. Measured on
-/// the Currency page: at most 6 where a count ends, at least 26 where a digit follows.
-const MAX_INK: f32 = 12.0;
+/// 25 pages at up to 6 times their light: under 5 where a count ends, at least 15 where a digit follows and 8 where a bar
+/// hides half of it.
+const MAX_INK: f32 = 7.0;
+/// The same where no character stands before, so that nothing's outline can be left out.
+const MAX_INK_ALONE: f32 = 12.0;
 /// The same for the point, which has so few pixels that one neighbor's edge spoils a tenth of them.
 const MAX_MISS_POINT: f32 = 0.25;
 const MAYBE_MISS_POINT: f32 = 0.40;
@@ -82,13 +88,23 @@ pub(super) fn drawn(height: usize) -> &'static [Glyph] {
     &sizes()[(SIZE * height as f32 / HEIGHT as f32).round() as usize - SMALLEST]
 }
 
-fn srgb(linear: f32) -> u8 {
+pub(super) fn srgb(linear: f32) -> u8 {
     let v = if linear <= 0.003_130_8 {
         linear * 12.92
     } else {
         1.055 * linear.powf(1.0 / 2.4) - 0.055
     };
     (v * 255.0).round() as u8
+}
+
+/// The other way, from 0 to 255.
+pub(super) fn linear(v: f32) -> f32 {
+    let v = v / 255.0;
+    if v <= 0.040_45 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 /// The text of one picture. Places are the picture's own pixels.
@@ -138,6 +154,7 @@ impl<'a> Text<'a> {
     /// The part of the glyph's pixels that do not match when its place is `x`, `y`.
     fn miss(&self, glyph: &Glyph, x: usize, y: usize) -> f32 {
         let missed = glyph.pixels.iter().filter(|&&(dx, dy, gray)| {
+            let gray = gray.min(self.frame.white);
             let x = x.saturating_add_signed(dx as isize);
             let y = y.saturating_add_signed(dy as isize);
             x >= self.frame.width
@@ -149,6 +166,52 @@ impl<'a> Text<'a> {
                     .any(|c| c.abs_diff(gray) > TOLERANCE)
         });
         missed.count() as f32 / glyph.pixels.len() as f32
+    }
+
+    /// How far the likeliest digit is from being here: the part missing of its black or of its white, whichever is more.
+    /// A glow can stand for the white and a shadow for the black, but seldom both. The black of `last`, the character
+    /// before, is not looked at.
+    fn least_apart(
+        &self,
+        places: std::ops::RangeInclusive<usize>,
+        y: usize,
+        last: (&Glyph, usize),
+    ) -> f32 {
+        let own: Vec<(i32, i32)> = (last.0.pixels.iter())
+            .map(|p| (p.0 + last.1 as i32, p.1))
+            .collect();
+        let apart = |glyph: &Glyph, x: usize| {
+            let part = |black: bool| {
+                let (mut all, mut missed) = (0, 0);
+                for &(dx, dy, gray) in &glyph.pixels {
+                    let at = x as i32 + dx;
+                    let wanted = if black {
+                        gray == 0
+                    } else {
+                        gray >= self.frame.white
+                    };
+                    if !wanted || own.contains(&(at, dy)) {
+                        continue;
+                    }
+                    all += 1;
+                    let (x, y) = (at as usize, y.saturating_add_signed(dy as isize));
+                    let gray = gray.min(self.frame.white);
+                    missed += usize::from(
+                        x >= self.frame.width
+                            || y >= self.frame.height
+                            || (self.frame.at(x, y).iter()).any(|c| c.abs_diff(gray) > TOLERANCE),
+                    );
+                }
+                missed as f32 / all.max(1) as f32
+            };
+            part(true).max(part(false))
+        };
+        self.glyphs
+            .iter()
+            .filter(|g| g.symbol != '.')
+            .flat_map(|g| places.clone().map(move |x| (g, x)))
+            .map(|(g, x)| apart(g, x))
+            .fold(f32::MAX, f32::min)
     }
 
     /// The best digit or K whose place is in `from..=to`, as (miss, glyph, x).
@@ -172,25 +235,40 @@ impl<'a> Text<'a> {
     }
 
     /// Whether the next symbol's place looks like text: near white and gray, touching the black outline.
-    pub fn ink(&self, left: usize, foot: usize) -> bool {
+    /// Black that belongs to `last`, the character before it at that column, does not count as an outline: with HDR a glow
+    /// beside it is as white as text.
+    pub fn ink(&self, left: usize, foot: usize, last: Option<(&Glyph, usize)>) -> bool {
+        // Text is an outline and grows with the size, what is behind it grows with the size squared.
+        let most = if last.is_some() {
+            MAX_INK
+        } else {
+            MAX_INK_ALONE
+        };
+        self.inked(left, foot, last) as f32 >= most * self.scale.powf(1.5)
+    }
+
+    fn inked(&self, left: usize, foot: usize, last: Option<(&Glyph, usize)>) -> usize {
         let (width, height) = (self.frame.width, self.frame.height);
         let white = |x, y| {
             let [r, g, b] = self.frame.at(x, y);
             let low = r.min(g).min(b);
-            low >= 0xd0 && r.max(g).max(b) - low <= 10
+            low >= self.frame.white.min(0xd0) && r.max(g).max(b) - low <= 10
         };
-        let black = |x, y| self.frame.at(x, y).iter().all(|&c| c <= 8);
+        let own = |x: usize, y: usize| {
+            last.is_some_and(|(glyph, at)| {
+                let place = (x as i32 - at as i32, y as i32 - foot as i32);
+                glyph.pixels.iter().any(|p| (p.0, p.1) == place)
+            })
+        };
+        let black = |x, y| self.frame.at(x, y).iter().all(|&c| c <= 8) && !own(x, y);
         let long = |pixels: f32| (pixels * self.scale).round() as usize;
         let columns = left.max(1)..(left + long(10.0)).min(width - 1);
         let rows = (foot - long(16.0)).max(1)..(foot + long(4.0)).min(height - 1);
-        let found = rows
-            .flat_map(|y| columns.clone().map(move |x| (x, y)))
+        rows.flat_map(|y| columns.clone().map(move |x| (x, y)))
             .filter(|&(x, y)| {
                 white(x, y) && (y - 1..=y + 1).any(|b| (x - 1..=x + 1).any(|a| black(a, b)))
             })
-            .count();
-        // Text is an outline and grows with the size, what is behind it grows with the size squared.
-        found as f32 >= MAX_INK * self.scale.powf(1.5)
+            .count()
     }
 
     /// The count that starts near this place; its last character ends before `right`.
@@ -217,7 +295,7 @@ impl<'a> Text<'a> {
                     _ => return UNREADABLE,
                 };
                 return match value.checked_mul(unit) {
-                    Some(v) if !self.ink(next as usize, y) => Count::Exact(v),
+                    Some(v) if !self.ink(next as usize, y, Some((glyph, x))) => Count::Exact(v),
                     _ => UNREADABLE,
                 };
             };
@@ -234,6 +312,7 @@ impl<'a> Text<'a> {
             if to > right {
                 return UNREADABLE;
             }
+            let last = (glyph, x);
             (miss, glyph, x) = self.best(from, to, y);
             if miss <= max_miss {
                 continue;
@@ -248,8 +327,13 @@ impl<'a> Text<'a> {
                 decimals = Some(0);
                 continue;
             }
+            let maybe = if self.frame.white == 255 {
+                miss <= MAYBE_MISS
+            } else {
+                self.least_apart(from..=to, y, last) <= MAYBE_APART
+            };
             let maybe_dot = (from..=to).any(|x| self.miss(point, x, y) <= MAYBE_MISS_POINT);
-            return if decimals.is_none() && miss > MAYBE_MISS && !maybe_dot && !self.ink(from, y) {
+            return if decimals.is_none() && !maybe && !maybe_dot && !self.ink(from, y, Some(last)) {
                 Count::Exact(value)
             } else {
                 UNREADABLE

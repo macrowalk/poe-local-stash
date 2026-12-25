@@ -90,7 +90,7 @@ fn ranked(
     let apart = |a: &[u8], b: &[u8; 3]| -> u32 {
         a.iter()
             .zip(b)
-            .map(|(a, b)| u32::from(a.abs_diff(*b)))
+            .map(|(a, b)| u32::from(a.min(&frame.white).abs_diff(*b)))
             .sum()
     };
     let there: Vec<u32> = seen

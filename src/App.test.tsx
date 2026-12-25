@@ -3,6 +3,7 @@ import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
+import { amount, whole } from './format.ts'
 
 afterEach(async () => {
   cleanup()
@@ -428,4 +429,9 @@ test('each tab shows how long ago it was read, and that goes on by itself', asyn
     clock.mockRestore()
     every.mockRestore()
   }
+})
+
+test('nothing counted is shown as 0, not -0', () => {
+  expect(amount(-0)).toBe('0')
+  expect(whole(-0)).toBe('0')
 })

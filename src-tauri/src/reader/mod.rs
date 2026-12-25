@@ -6,6 +6,8 @@
 //! taken only when every digit matches its pattern closely; anything else is reported as unsure, with no guess.
 //! A count the game shortened is taken as it stands: "34K" is 34,000, though the stack may hold 34,090.
 //! Free slots, general and large centre ones, hold anything; their items are told by their art (`art.rs`).
+//! With HDR on, the picture comes many times as bright and cut off at white, by how much each player sets for themselves.
+//! It is measured on the navy behind the held items and undone; what was cut off stays unknown (`Frame::white`).
 //! Not read here: fixed slots whose item poe.ninja does not price.
 
 mod art;
@@ -31,11 +33,18 @@ pub struct Frame<'a> {
     pub width: usize,
     pub height: usize,
     pub rgb: &'a [u8],
+    /// The lightest this picture can show. Whatever is lighter in the game looks like this.
+    white: u8,
 }
 
 impl<'a> Frame<'a> {
     pub fn new(width: usize, height: usize, rgb: &'a [u8]) -> Self {
-        Frame { width, height, rgb }
+        Frame {
+            width,
+            height,
+            rgb,
+            white: 255,
+        }
     }
 }
 
@@ -95,6 +104,16 @@ const ICON: usize = 26;
 /// Measured on the Currency page: 10 or more, and 0 or less.
 const NAVY: i32 = 7;
 const PLAIN: i32 = 2;
+
+/// The blue of a slot's inner edge with an item in it. Measured on 13 pages: 29 to 32.
+const NAVY_BLUE: f32 = 30.0;
+/// A picture this little brighter or darker than normal is read as it is.
+const NORMAL_LIGHT: std::ops::RangeInclusive<f32> = 0.85..=1.2;
+
+/// An empty slot has nothing as light as this in it.
+const EMPTY: u8 = 110;
+/// The same on a page with no item to measure the light by: `EMPTY` in a picture four times as bright.
+const EMPTY_UNMEASURED: u8 = 205;
 
 /// A page is taken for the one in the picture when this part of its slots is in place.
 const MIN_SHARE: f32 = 0.5;
@@ -168,15 +187,30 @@ impl Frame<'_> {
 
     /// How much bluer than red the slot's inner edge is: a held item sits on navy, an empty slot is plain dark.
     fn blueness(&self, slot: &Slot) -> i32 {
+        self.edge(slot, |[r, _, b]| i32::from(b) - i32::from(r))
+    }
+
+    /// The middle value along the slot's inner edge.
+    fn edge(&self, slot: &Slot, value: impl Fn([u8; 3]) -> i32) -> i32 {
         let across = (6..slot.w - 6).flat_map(|k| [(k, 5), (k, slot.h - 5)]);
         let down = (6..slot.h - 6).flat_map(|k| [(5, k), (slot.w - 5, k)]);
-        let mut blue: Vec<i32> = across
+        let mut all: Vec<i32> = across
             .chain(down)
-            .map(|(dx, dy)| self.at(slot.x + dx, slot.y + dy))
-            .map(|[r, _, b]| i32::from(b) - i32::from(r))
+            .map(|(dx, dy)| value(self.at(slot.x + dx, slot.y + dy)))
+            .collect();
+        all.sort_unstable();
+        all[all.len() / 2]
+    }
+
+    /// How many times as bright as normal the page's held slots are; `None` when it has none.
+    fn light_of(&self, page: &Page) -> Option<f32> {
+        let held = page.slots.iter().filter(|s| self.blueness(s) >= NAVY);
+        let mut blue: Vec<i32> = held
+            .map(|s| self.edge(s, |[_, _, b]| i32::from(b)))
             .collect();
         blue.sort_unstable();
-        blue[blue.len() / 2]
+        let blue = *blue.get(blue.len() / 2)?;
+        Some(digits::linear(blue as f32) / digits::linear(NAVY_BLUE))
     }
 
     fn brightest(&self, slot: &Slot) -> u8 {
@@ -231,13 +265,32 @@ fn resized(frame: &Frame, scale: f32) -> Panel {
             v.round() as u8
         })
         .collect();
-    Panel { width, height, rgb }
+    Panel {
+        width,
+        height,
+        rgb,
+        white: frame.white,
+    }
+}
+
+/// The same picture with its light divided by `light`.
+fn dimmed(frame: &Frame, light: f32) -> Panel {
+    let to: Vec<u8> = (0..=255u8)
+        .map(|v| digits::srgb((digits::linear(f32::from(v)) / light).min(1.0)))
+        .collect();
+    Panel {
+        width: frame.width,
+        height: frame.height,
+        rgb: frame.rgb.iter().map(|&v| to[usize::from(v)]).collect(),
+        white: to[255],
+    }
 }
 
 struct Panel {
     width: usize,
     height: usize,
     rgb: Vec<u8>,
+    white: u8,
 }
 
 impl Panel {
@@ -246,6 +299,7 @@ impl Panel {
             width: self.width,
             height: self.height,
             rgb: &self.rgb,
+            white: self.white,
         }
     }
 }
@@ -259,6 +313,8 @@ struct View<'a> {
     text: Text<'a>,
     /// The picture's height as a part of `HEIGHT`.
     scale: f32,
+    /// An empty slot is darker than this.
+    empty: u8,
 }
 
 impl<'a> View<'a> {
@@ -275,6 +331,11 @@ impl<'a> View<'a> {
             panel,
             text: Text::new(taken, &starts),
             scale,
+            empty: if starts.is_empty() {
+                EMPTY_UNMEASURED
+            } else {
+                EMPTY
+            },
         }
     }
 
@@ -284,7 +345,7 @@ impl<'a> View<'a> {
         }
         match self.panel.blueness(slot) {
             NAVY.. => {}
-            ..=PLAIN if self.panel.brightest(slot) < 110 => return Count::Empty,
+            ..=PLAIN if self.panel.brightest(slot) < self.empty => return Count::Empty,
             _ => return Count::Unsure(Why::Unreadable),
         }
         let (right, _) = taken_at(self.scale, slot.x + slot.w - 5, 0);
@@ -300,7 +361,7 @@ impl<'a> View<'a> {
         if !self.taken.uncovered(slot) {
             return held(Found::Unknown, Count::Unsure(Why::Covered));
         }
-        if self.panel.blueness(slot) <= PLAIN && self.panel.brightest(slot) < 110 {
+        if self.panel.blueness(slot) <= PLAIN && self.panel.brightest(slot) < self.empty {
             return None;
         }
         if !centre {
@@ -316,7 +377,7 @@ impl<'a> View<'a> {
         let (x, y) = (slot.x + (slot.w - 54) / 2, slot.y + (slot.h - 54) / 2);
         let (left, foot) = taken_at(self.scale, x + CENTRE_TEXT.0, y + CENTRE_TEXT.1);
         // An item that does not stack has no number here. Other numbers are drawn unlike the ones in `digits.bin`.
-        let count = if self.text.ink(left, foot) {
+        let count = if self.text.ink(left, foot, None) {
             Count::Unsure(Why::Unreadable)
         } else {
             Count::Exact(1)
@@ -330,6 +391,11 @@ impl<'a> View<'a> {
 fn taken_at(scale: f32, x: usize, y: usize) -> (usize, usize) {
     let at = |v: usize| (v as f32 * scale).round() as usize;
     (at(x), at(y))
+}
+
+/// A copy of the stash at `HEIGHT`, unless the picture has that height.
+fn at_height_of_the_map(frame: &Frame) -> Option<Panel> {
+    (frame.height != HEIGHT).then(|| resized(frame, HEIGHT as f32 / frame.height as f32))
 }
 
 /// The page in the picture and what its slots hold. An error means the
@@ -351,15 +417,6 @@ pub fn read(frame: &Frame) -> Result<Reads, String> {
     if frame.width * 10 > frame.height * 24 {
         return Err("The game window is too wide to be read so far".into());
     }
-    let copy;
-    let small;
-    let panel = if frame.height == HEIGHT {
-        frame
-    } else {
-        copy = resized(frame, HEIGHT as f32 / frame.height as f32);
-        small = copy.frame();
-        &small
-    };
     let (share, page) = PAGES
         .iter()
         .map(|page| (frame.share(page), page))
@@ -368,7 +425,24 @@ pub fn read(frame: &Frame) -> Result<Reads, String> {
     if share < MIN_SHARE {
         return Err("This stash tab cannot be read. Open another and press the key again.".into());
     }
-    let view = View::new(frame, panel, page);
+    let dim;
+    let undone;
+    let mut frame = frame;
+    let first = at_height_of_the_map(frame);
+    let light = first
+        .as_ref()
+        .map_or_else(|| frame.light_of(page), |p| p.frame().light_of(page));
+    let copy = match light {
+        Some(light) if !NORMAL_LIGHT.contains(&light) => {
+            dim = dimmed(frame, light);
+            undone = dim.frame();
+            frame = &undone;
+            at_height_of_the_map(frame)
+        }
+        _ => first,
+    };
+    let small = copy.as_ref().map(Panel::frame);
+    let view = View::new(frame, small.as_ref().unwrap_or(frame), page);
     let fixed = page.slots.iter().map(|slot| Reading {
         name: slot.name,
         count: view.count(slot),

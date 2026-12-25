@@ -824,3 +824,189 @@ fn at_1080_a_hidden_slot_or_digit_never_gives_a_wrong_count() {
         }
     }
 }
+
+/// The owner's frames of 2026-12-25 with HDR on, where everything is about 2.7 times as bright and cut off at white. The
+/// counts were read from the frames by Claude before the reader could read them.
+const PAGES_IN_HDR: [(&str, &[u8], &str); 13] = [
+    (
+        "Currency",
+        include_bytes!("../../../fixtures/screens/hdr/currency.png"),
+        "34 52 14 15 61 17 99 33 3 342 18 2 117 32 1 73 80 13 12 - 389 - - 34 28 5 16 65 196 37 47 99 1890 - 2 7 4",
+    ),
+    (
+        "Fragments",
+        include_bytes!("../../../fixtures/screens/hdr/fragments.png"),
+        "- - - 455 - - 5 - - - - - - - 1",
+    ),
+    (
+        "Abyss",
+        include_bytes!("../../../fixtures/screens/hdr/abyss.png"),
+        "- - - 26 2 1 5 - - - 14 - 2 2 2 2 3 1 - 3",
+    ),
+    (
+        "Essence",
+        include_bytes!("../../../fixtures/screens/hdr/essence.png"),
+        "1 - 16 9 1 1 13 8 - 1 15 15 - - 13 3 1 - 7 23 - - 21 8 - - 18 12 - - 10 3 1 - 18 3 - 1 8 5 - - 7 9 - - 16 3 - 1 25 5 - - 1 - 21 10 1 2 12 5 - - - - 13 15 1 1 30 5 6 - - - 5 - - - 5 4 - -",
+    ),
+    (
+        "Runes",
+        include_bytes!("../../../fixtures/screens/hdr/runes.png"),
+        "2 1 24 7 1 20 - - 17 1 1 25 2 1 19 - 1 20 - - 8 - - 9 - 1 17 1 - 10 1 - 18 - 2 8 - - - - - - - - 2 3 4 - 3 1 1 1 - 1 1 2 1 5 1 - - - 1 - 3",
+    ),
+    (
+        "Kalguuran Runes",
+        include_bytes!("../../../fixtures/screens/hdr/kalguuran-runes.png"),
+        "2 1 - 2 - - 3 - - - 3 - - - - - - 5 2 - 2 6 3 1 - 9 1 - - - - - - - - 1 - - - - - - - - 2 - 1 - - - - - - - - - - - - 2 -",
+    ),
+    (
+        "Soul Cores",
+        include_bytes!("../../../fixtures/screens/hdr/soul-cores.png"),
+        "- - 1 - - 3 - - - - 1 1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -",
+    ),
+    (
+        "Idols",
+        include_bytes!("../../../fixtures/screens/hdr/idols.png"),
+        "- 1 2 2 1 2 - - 2 - - 1 - - - - - - 1 - - - - - - - 1 - - - 2 1",
+    ),
+    (
+        "Ancient Augments",
+        include_bytes!("../../../fixtures/screens/hdr/ancient-augments.png"),
+        "- - - - - - - - - - - - - - - - -",
+    ),
+    (
+        "Ritual",
+        include_bytes!("../../../fixtures/screens/hdr/ritual.png"),
+        "- 1 5 17 17 6 - - 2 4 - - - - - - 17 2 - - 1 - 17 - - - -",
+    ),
+    (
+        "Delirium",
+        include_bytes!("../../../fixtures/screens/hdr/delirium.png"),
+        "- - - 15 12 6 1 1 1 2 5 - - - - - - - - - - - - - - - - - -",
+    ),
+    (
+        "Expedition",
+        include_bytes!("../../../fixtures/screens/hdr/expedition.png"),
+        "57 4 - - 2 36K 43 - 25 12 11 - - - - 4 10 8 12 2 - - 1 - - 2 10 7 2",
+    ),
+    (
+        "Breach",
+        include_bytes!("../../../fixtures/screens/hdr/breach.png"),
+        "- - 2 - - - - - - - 5 - - - - - - - - - - - - - - - - -",
+    ),
+];
+
+#[test]
+fn reads_the_games_own_pages_in_hdr() {
+    for (name, png, counts) in PAGES_IN_HDR {
+        let mut p = Picture::blank();
+        p.paste(png, 0, 150);
+        let (page, readings) = p.page().unwrap();
+        assert_eq!(page, name);
+        let got: Vec<_> = readings.iter().map(|r| r.count).collect();
+        let truth: Vec<_> = counts
+            .split(' ')
+            .map(|c| match (c, c.strip_suffix('K')) {
+                ("-", _) => Empty,
+                (_, Some(thousands)) => Exact(thousands.parse::<u32>().unwrap() * 1000),
+                _ => Exact(c.parse().unwrap()),
+            })
+            .collect();
+        for (r, (got, truth)) in readings.iter().zip(got.iter().zip(&truth)) {
+            assert_eq!(got, truth, "{name}, {}", r.name);
+        }
+        assert_eq!(got.len(), truth.len());
+    }
+}
+
+/// Each player sets their own brightness, so the reader must find it. The light is changed the way HDR was measured to:
+/// the same number of times everywhere, cut off at white. At 1080 too.
+#[test]
+fn any_hdr_brightness_reads_the_same() {
+    let pages: Vec<_> = std::iter::once(Picture::currency())
+        .chain(OTHER_PAGES.iter().map(|(_, png, _)| {
+            let mut p = Picture::blank();
+            p.paste(png, 0, 150);
+            p
+        }))
+        .chain(PAGES_AT_1080.iter().map(|(_, png, _)| {
+            let mut p = Picture::blank_at(1080);
+            p.paste(png, 0, 113);
+            p
+        }))
+        .collect();
+    std::thread::scope(|s| {
+        for times in [0.7, 1.05, 1.15, 1.3, 1.6, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0] {
+            let pages = &pages;
+            s.spawn(move || {
+                let (mut same, mut asked) = (0, 0);
+                for clean in pages {
+                    let truth = read(&clean.frame()).unwrap();
+                    let bright = Picture {
+                        rgb: clean.rgb.iter().map(|&v| brighter(v, times)).collect(),
+                        ..*clean
+                    };
+                    let got = read(&bright.frame())
+                        .unwrap_or_else(|e| panic!("{times} {}: {e}", truth.page));
+                    assert_eq!(got.page, truth.page, "{times}");
+                    assert_eq!(got.free.len(), truth.free.len(), "{times} {}", truth.page);
+                    for (got, truth) in got.fixed.iter().zip(&truth.fixed) {
+                        if matches!(got.count, Unsure(_)) {
+                            asked += 1;
+                        } else {
+                            assert_eq!(got, truth, "{times}");
+                            same += 1;
+                        }
+                    }
+                    for (got, truth) in got.free.iter().zip(&truth.free) {
+                        if let (Found::Item(a), Found::Item(b)) = (&got.found, &truth.found) {
+                            assert_eq!(a, b, "{times}");
+                        }
+                    }
+                }
+                println!("{times} times as bright: {same} read, {asked} asked");
+                // The brightest leave little of a digit's edges to tell it by.
+                assert!(asked == 0 || times > 4.0, "{times}: {asked} asked");
+            });
+        }
+    });
+}
+
+fn brighter(v: u8, times: f32) -> u8 {
+    digits::srgb((digits::linear(f32::from(v)) * times).min(1.0))
+}
+
+/// As at normal brightness, with the bars also as light as the picture gets.
+#[test]
+fn in_hdr_a_hidden_slot_or_digit_never_gives_a_wrong_count() {
+    std::thread::scope(|s| {
+        for times in [1.6, 2.7, 3.5, 6.0] {
+            s.spawn(move || {
+                let dark = Picture::currency();
+                let clean = Picture {
+                    rgb: dark.rgb.iter().map(|&v| brighter(v, times)).collect(),
+                    ..dark
+                };
+                for color in [[0, 0, 0], [120, 90, 60], [255, 255, 255]] {
+                    for left in 0..44 {
+                        let mut p = Picture {
+                            rgb: clean.rgb.clone(),
+                            ..clean
+                        };
+                        // Not the 11: see the test on partly hidden digits.
+                        for s in PAGES[0]
+                            .slots
+                            .iter()
+                            .filter(|s| s.name != "Greater Exalted Orb")
+                        {
+                            p.fill(s.x + 6 + left, s.y + 6, 4, 24, color);
+                        }
+                        no_wrong_count(
+                            &p.read().unwrap(),
+                            &format!("{times} times, {color:?} bar at {left}"),
+                        );
+                    }
+                }
+            });
+        }
+    });
+}
