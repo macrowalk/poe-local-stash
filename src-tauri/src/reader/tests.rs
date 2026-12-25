@@ -267,7 +267,7 @@ fn knows_every_page_and_reads_its_slots() {
             .filter(|c| *c != "/")
             .map(|c| match c {
                 "-" => Empty,
-                "34K" => Unsure(Why::Shortened),
+                "34K" => Exact(34_000),
                 c => Exact(c.parse().unwrap()),
             })
             .collect();
@@ -365,7 +365,7 @@ fn a_page_names_each_item_once() {
 }
 
 #[test]
-fn a_shortened_count_is_unsure() {
+fn a_shortened_count_is_taken_in_thousands() {
     let mut p = Picture::currency();
     // The real "34K" from the Expedition page, over the Regal Shard's 2.
     p.paste(
@@ -373,9 +373,52 @@ fn a_shortened_count_is_unsure() {
         365,
         737,
     );
-    let readings = p.read().unwrap();
-    assert_eq!(count_of(&readings, "Regal Shard"), Unsure(Why::Shortened));
-    assert_eq!(no_wrong_count(&readings, "34K"), 36);
+    assert_eq!(count_of(&p.read().unwrap(), "Regal Shard"), Exact(34_000));
+}
+
+/// Drawn from the digit patterns. The point is made up, in several sizes: no picture of a real one is at hand.
+#[test]
+fn a_shortened_count_with_a_point_is_read_or_unsure_but_never_wrong() {
+    let slot = PAGES[0]
+        .slots
+        .iter()
+        .find(|s| s.name == "Regal Shard")
+        .unwrap();
+    let clean = Picture::currency();
+    let read = |text: &str, dot: usize| {
+        let mut p = Picture {
+            rgb: clean.rgb.clone(),
+            ..clean
+        };
+        let (mut x, y) = (slot.x + TEXT.0, slot.y + TEXT.1);
+        p.fill(x - 2, y, 58, TEXT_ROWS, [10, 14, 40]);
+        for c in text.chars() {
+            if c == '.' {
+                p.fill(x, y + 14 - dot, dot + 2, dot + 2, [0; 3]);
+                p.fill(x + 1, y + 15 - dot, dot, dot, [0xfe; 3]);
+                x += dot + 1;
+                continue;
+            }
+            let glyph = glyphs().iter().find(|g| g.symbol == c).unwrap();
+            for &(dx, dy, gray) in &glyph.pixels {
+                p.fill(x + dx, y + dy, 1, 1, [gray; 3]);
+            }
+            x += glyph.width - 1;
+        }
+        p.frame().count(slot)
+    };
+    for dot in 2..=4 {
+        assert_eq!(read("35.2K", dot), Exact(35_200), "point of {dot}");
+        assert_eq!(read("1.9K", dot), Exact(1_900), "point of {dot}");
+        assert_eq!(read("10.1K", dot), Exact(10_100), "point of {dot}");
+        // Not a count in thousands, or a mark between thousands and not a point.
+        for text in ["35.2", "35.K", "1.234K", "1.2.3K"] {
+            let count = read(text, dot);
+            assert!(matches!(count, Unsure(_)), "{text}, {dot}: {count:?}");
+        }
+    }
+    assert_eq!(read("352K", 2), Exact(352_000));
+    assert!(matches!(read("34K5", 2), Unsure(_)));
 }
 
 #[test]

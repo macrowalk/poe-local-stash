@@ -173,15 +173,21 @@ function Items({ rows, unit, gained = false, children }: { rows: Row[]; unit: st
   )
 }
 
-/** Offers a newer version. A look that failed is told quietly; one that could not be put in place is not. */
-function Update() {
+/** Offers a newer version; looks for one at the start and each time `look` changes. A look that failed is told quietly; one that could not be put in place is not. */
+function Update({ look }: { look: number }) {
   const [version, setVersion] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [unchecked, setUnchecked] = useState('')
   const [problem, setProblem] = useState('')
   useEffect(() => {
-    checkUpdate().then(setVersion, (e) => setUnchecked(String(e)))
-  }, [])
+    checkUpdate().then(
+      (found) => {
+        setVersion(found)
+        setUnchecked('')
+      },
+      (e) => setUnchecked(String(e)),
+    )
+  }, [look])
   async function install() {
     setBusy(true)
     setProblem('')
@@ -192,7 +198,7 @@ function Update() {
       setBusy(false)
     }
   }
-  if (unchecked) return <p className="update quiet">Could not check for updates: {unchecked}</p>
+  if (unchecked && !version) return <p className="update quiet">Could not check for updates: {unchecked}</p>
   if (!version) return null
   return (
     <p className="update">
@@ -229,6 +235,7 @@ export function App() {
   const [keyProblem, setKeyProblem] = useState('')
   const [only, setOnly] = useState('')
   const [gained, setGained] = useState(false)
+  const [look, setLook] = useState(0)
   const wanted = useRef('')
   const asked = useRef(0)
   /** The reading the player chose to count the gain from. */
@@ -265,6 +272,7 @@ export function App() {
   }
 
   function refresh() {
+    setLook(look + 1)
     if (!list.length) void start()
     if (league) void show(league)
   }
@@ -323,7 +331,7 @@ export function App() {
         </select>
         <button title="Refresh prices" onClick={refresh}>Refresh</button>
       </header>
-      <Update />
+      <Update look={look} />
       {keyProblem && <p className="problem">{keyProblem}</p>}
       {problem && <p role="alert" className="problem">{problem}</p>}
       <div className="body">

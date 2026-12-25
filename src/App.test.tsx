@@ -388,3 +388,14 @@ test('the footer tells the version and opens the repo', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'GitHub' }))
   expect(opened).toBe(1)
 })
+
+test('Refresh also looks for a newer version, and a failed look is forgotten once one succeeds', async () => {
+  let answer = () => { throw 'no network' }
+  core(divines(3), { check_update: () => answer() })
+  render(<App />)
+  expect(await screen.findByText(/Could not check for updates/)).toBeTruthy()
+  answer = () => '1.1.0' as never
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(await screen.findByRole('button', { name: 'Update to 1.1.0' })).toBeTruthy()
+  expect(screen.queryByText(/Could not check for updates/)).toBeNull()
+})

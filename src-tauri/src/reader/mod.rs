@@ -2,6 +2,7 @@
 //!
 //! A slot's place names its item, and the places of a page's slots tell which page it is (`pages.rs`). The game draws a count's digits the same way to the pixel, so a count is taken only
 //! when every digit matches its pattern closely; anything else is reported as unsure, with no guess at the number.
+//! A count the game shortened is taken as it stands: "34K" is 34,000, though the stack may hold 34,090.
 //! Free slots, general and large centre ones, hold anything; their items are told by their art (`art.rs`).
 //! Not read here: fixed slots whose item poe.ninja does not price.
 
@@ -38,7 +39,7 @@ pub enum Count {
 pub enum Why {
     /// The slot's frame is not all there, so something is in front of it.
     Covered,
-    /// The game shortened the count, as in "34K".
+    /// The game shortened the count, as in "34K". Only in stashes saved by builds before 1.0.1.
     Shortened,
     Unreadable,
 }
@@ -86,6 +87,13 @@ const MAYBE_MISS: f32 = 0.70;
 /// After the last digit, this many pixels that look like text make the count unsure, whatever the symbol. Measured on
 /// the Currency page: at most 6 where a count ends, at least 26 where a digit follows.
 const MAX_INK: usize = 12;
+/// The background columns between two digits, at most. Measured on all test pictures.
+const MAX_GAP: usize = 1;
+/// A decimal point: the first row it can be in, the white pixels it has at least, and how much further on the next
+/// digit stands. Estimated from the size of the digits, not measured.
+const POINT_TOP: usize = 10;
+const MIN_POINT: usize = 2;
+const POINT_WIDTH: usize = 6;
 /// How far a color may be from the pattern's gray, out of 255.
 const TOLERANCE: u8 = 24;
 
@@ -280,8 +288,20 @@ impl Frame<'_> {
         held(found, count)
     }
 
+    /// Whether only a decimal point stands in these columns: white at the foot of the line and nowhere above it.
+    fn point(&self, columns: std::ops::Range<usize>, y: usize) -> bool {
+        let white = |rows: std::ops::Range<usize>| {
+            rows.flat_map(|dy| columns.clone().map(move |x| (x, y + dy)))
+                .filter(|&(x, y)| self.at(x, y).iter().all(|&c| c >= 0xd0))
+                .count()
+        };
+        white(0..POINT_TOP) == 0 && white(POINT_TOP..TEXT_ROWS) >= MIN_POINT
+    }
+
     fn digits(&self, left: usize, y: usize, right: usize) -> Count {
         let mut value: Option<u32> = None;
+        // How many digits stand after the decimal point, once there is one.
+        let mut decimals: Option<u32> = None;
         let (mut from, mut to) = (left - TEXT_SLACK, left + TEXT_SLACK);
         // The whole count stands on the first digit's line.
         let y = (y - TEXT_SLACK..=y + TEXT_SLACK)
@@ -292,18 +312,50 @@ impl Frame<'_> {
             })
             .expect("there are lines");
         loop {
-            let (miss, glyph, x) = self.best(from, to, y);
+            let (mut miss, mut glyph, mut x) = self.best(from, to, y);
+            if value.is_some() && miss > MAX_MISS {
+                // The nearest match, not the best: a K further on may fit better than a thin 1 before it.
+                let next = (to + 1..=to + POINT_WIDTH)
+                    .map(|x| self.best(x, x, y))
+                    .find(|n| n.0 <= MAX_MISS && self.point(from + 1..n.2, y));
+                if let Some(next) = next {
+                    (miss, glyph, x) = next;
+                }
+            }
+            // A wider gap than digits have must be a point. The next digit can match beside a narrow one.
+            if value.is_some() && miss <= MAX_MISS && x > from + 2 + MAX_GAP {
+                if decimals.is_some() || !self.point(from + 1..x, y) {
+                    return Count::Unsure(Why::Unreadable);
+                }
+                decimals = Some(0);
+            }
             if miss > MAX_MISS {
                 return match value {
-                    Some(v) if miss > MAYBE_MISS && self.ink(from + 1, y) < MAX_INK => {
+                    Some(v)
+                        if decimals.is_none()
+                            && miss > MAYBE_MISS
+                            && self.ink(from + 1, y) < MAX_INK =>
+                    {
                         Count::Exact(v)
                     }
                     _ => Count::Unsure(Why::Unreadable),
                 };
             }
             let Some(digit) = glyph.symbol.to_digit(10) else {
-                return Count::Unsure(Why::Shortened);
+                // Thousands. Three digits after the mark would make it one between thousands, not a point.
+                let unit = match decimals {
+                    None => 1000,
+                    Some(1) => 100,
+                    Some(2) => 10,
+                    _ => return Count::Unsure(Why::Unreadable),
+                };
+                let ends = self.ink(x + glyph.width - 1, y) < MAX_INK;
+                return match value.and_then(|v| v.checked_mul(unit)) {
+                    Some(v) if ends => Count::Exact(v),
+                    _ => Count::Unsure(Why::Unreadable),
+                };
             };
+            decimals = decimals.map(|d| d + 1);
             value = match value.unwrap_or(0).checked_mul(10) {
                 Some(v) => Some(v + digit),
                 None => return Count::Unsure(Why::Unreadable),

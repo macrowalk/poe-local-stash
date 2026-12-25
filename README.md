@@ -10,7 +10,7 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 On Windows, with the game in front and a stash tab open, F9 reads the tab's fixed slots. Each tab read is added to
 the stash, and reading it again replaces it. The app shows the total, its course over time, each tab's part and every
 item with its picture. Each press takes one picture; the app sends nothing to the game. A count it is not sure of is
-marked and left for you to type in.
+marked and left for you to type in. A count the game shortens is taken as shown: "34K" is 34,000.
 
 Tabs: Currency, Fragments, Abyss, Essence, Runes, Kalguuran Runes, Soul Cores, Idols, Ancient Augments, Ritual,
 Delirium, Expedition, Breach (catalysts). In free slots (general and large centre ones) the item is told by its picture;
