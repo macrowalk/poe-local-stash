@@ -309,11 +309,11 @@ impl<'a> View<'a> {
             } else {
                 Size::Normal
             };
-            let found = art::find(self.panel, slot.x + ART, slot.y + ART, size);
-            return held(found, self.count(slot));
+            let count = self.count(slot);
+            let found = art::find(self.panel, slot.x + ART, slot.y + ART, size, count);
+            return held(found, count);
         }
         let (x, y) = (slot.x + (slot.w - 54) / 2, slot.y + (slot.h - 54) / 2);
-        let found = art::find(self.panel, x, y, Size::Centre);
         let (left, foot) = taken_at(self.scale, x + CENTRE_TEXT.0, y + CENTRE_TEXT.1);
         // An item that does not stack has no number here. Other numbers are drawn unlike the ones in `digits.bin`.
         let count = if self.text.ink(left, foot) {
@@ -321,6 +321,7 @@ impl<'a> View<'a> {
         } else {
             Count::Exact(1)
         };
+        let found = art::find(self.panel, x, y, Size::Centre, count);
         held(found, count)
     }
 }

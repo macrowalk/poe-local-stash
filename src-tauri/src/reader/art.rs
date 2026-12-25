@@ -3,7 +3,7 @@
 //! The game draws a picture at one exact size for each kind of slot. `art.bin` holds every picture as drawn at those
 //! sizes, on the navy of a held slot, every second pixel both ways; `art.txt` holds the names, one picture a line.
 
-use super::Frame;
+use super::{Count, Frame};
 
 const NAVY: [u8; 3] = [5, 5, 30];
 const PIXELS: &[u8] = include_bytes!("art.bin");
@@ -19,8 +19,8 @@ const SURE: f32 = 0.35;
 /// 1.05 times as far.
 const RIVAL: f32 = 1.12;
 /// With every other picture this much further off, a known one is sure. Measured on the saved frames: the right picture was
-/// the nearest each time the next one was 1.4 times as far or more.
-const CLEAR: f32 = 1.5;
+/// the nearest each time the next one was 1.4 times as far or more, and at 1080 in all 159 slots whose item is known.
+const CLEAR: f32 = 1.4;
 
 /// How a kind of slot draws its item.
 #[derive(Clone, Copy)]
@@ -43,11 +43,11 @@ impl Size {
         }
     }
 
-    /// Whether the count or a tier mark can be here.
-    fn written(self, x: usize, y: usize) -> bool {
+    /// Whether the count, which ends at `end`, or a tier mark can be here.
+    fn written(self, end: usize, x: usize, y: usize) -> bool {
         match self {
-            Size::Normal => (y < 27 && x < 46) || (y >= 46 && x >= 42),
-            Size::Small => (y < 27 && x < 46) || (y >= 39 && x >= 35),
+            Size::Normal => (y < 27 && x < end) || (y >= 46 && x >= 42),
+            Size::Small => (y < 27 && x < end) || (y >= 39 && x >= 35),
             Size::Centre => y >= 34 && x < 40,
         }
     }
@@ -62,15 +62,27 @@ pub enum Found {
     Unknown,
 }
 
-/// The item whose picture has its top left corner within a pixel of `left`, `top`.
-pub(super) fn find(frame: &Frame, left: usize, top: usize, size: Size) -> Found {
+/// Every picture and how far off it is, the nearest first.
+fn ranked(
+    frame: &Frame,
+    left: usize,
+    top: usize,
+    size: Size,
+    count: Count,
+) -> Vec<(f32, &'static str)> {
     let (side, start) = size.kept();
+    // A digit is 12.5 wide at most. Of an unsure count the length is not known, and few are longer than three.
+    let end = match count {
+        Count::Exact(n) if n < 10_000 => 9 + 13 * n.max(1).to_string().len(),
+        Count::Exact(_) => 61,
+        _ => 46,
+    };
     let seen: Vec<Vec<(usize, [u8; 3])>> = (0..9)
         .map(|shift| {
             let (x0, y0) = (left + shift % 3 - 1, top + shift / 3 - 1);
             (0..side * side)
                 .map(|i| (i, i % side * 2, i / side * 2))
-                .filter(|&(_, x, y)| !size.written(x, y))
+                .filter(|&(_, x, y)| !size.written(end, x, y))
                 .map(|(i, x, y)| (start + i * 3, frame.at(x0 + x, y0 + y)))
                 .collect()
         })
@@ -85,7 +97,7 @@ pub(super) fn find(frame: &Frame, left: usize, top: usize, size: Size) -> Found 
         .iter()
         .map(|s| s.iter().map(|(_, c)| apart(c, &NAVY)).sum())
         .collect();
-    let mut all: Vec<(f32, &str)> = PIXELS
+    let mut all: Vec<(f32, &'static str)> = PIXELS
         .as_chunks::<RECORD>()
         .0
         .iter()
@@ -101,6 +113,12 @@ pub(super) fn find(frame: &Frame, left: usize, top: usize, size: Size) -> Found 
         })
         .collect();
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all
+}
+
+/// The item whose picture has its top left corner within a pixel of `left`, `top`.
+pub(super) fn find(frame: &Frame, left: usize, top: usize, size: Size, count: Count) -> Found {
+    let all = ranked(frame, left, top, size, count);
     let best = all[0].0;
     if best > KNOWN {
         return Found::Unknown;

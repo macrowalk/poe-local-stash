@@ -353,7 +353,8 @@ fn no_known_item_is_taken_for_another() {
     let mut check = |p: &Picture, page: &Page| {
         for slot in page.slots.iter().filter(|s| s.w >= 68) {
             let frame = p.frame();
-            if !matches!(View::new(&frame, &frame, page).count(slot), Exact(_)) {
+            let count = View::new(&frame, &frame, page).count(slot);
+            if !matches!(count, Exact(_)) {
                 continue;
             }
             let size = if slot.w < 70 {
@@ -361,7 +362,7 @@ fn no_known_item_is_taken_for_another() {
             } else {
                 Size::Normal
             };
-            match art::find(&p.frame(), slot.x + ART, slot.y + ART, size) {
+            match art::find(&p.frame(), slot.x + ART, slot.y + ART, size, count) {
                 Found::Item(name) => {
                     assert_eq!(name, slot.name);
                     named += 1;
@@ -689,12 +690,9 @@ fn reads_the_games_own_pages_at_1080() {
             .collect();
         assert_eq!(got, truth, "{name}");
         if name == "Currency" {
-            // The centre holds a jewel, which poe.ninja does not price. An item may be asked about, the right one first.
-            let free = reads.free.iter().map(|h| match &h.found {
-                Found::Item(name) => *name,
-                Found::OneOf(names) => names[0],
-                Found::Unknown => "?",
-            });
+            // The centre holds a jewel, which poe.ninja does not price. The last three differ only in their tops, which
+            // stand partly behind the count.
+            let free = reads.free.iter().map(|h| h.found.clone());
             let truth = [
                 "?",
                 "Auric Gold",
@@ -705,6 +703,10 @@ fn reads_the_games_own_pages_at_1080() {
                 "Bloodvial of Komaki",
                 "Bloodvial of Eldra",
             ];
+            let truth = truth.map(|name| match name {
+                "?" => Found::Unknown,
+                name => Found::Item(name),
+            });
             assert_eq!(free.collect::<Vec<_>>(), truth);
         }
     }
