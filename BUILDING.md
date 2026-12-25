@@ -18,7 +18,7 @@ To try the reader on a saved screenshot of the whole game window, from `src-taur
 
 The Windows `.exe`, built on Linux (needs clang, lld, llvm and cargo-xwin). The first makes the files in `dist-release/`; the
 second also makes a draft release from them, which nobody sees until it is published on GitHub. Raise the version in
-`src-tauri/Cargo.toml` first. Both need the signing key.
+`src-tauri/Cargo.toml` and say what changed in `CHANGELOG.md` first. Both need the signing key.
 
 ```bash
 scripts/release.sh --build-only

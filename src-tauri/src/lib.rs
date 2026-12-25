@@ -154,7 +154,7 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 async fn leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
     let dir = data_dir(&app)?;
-    blocking(move || prices::leagues(&dir, &now_ms, &prices::http)).await
+    blocking(move || prices::leagues(&dir, &now_ms, &|p, q| prices::http(&dir, p, q))).await
 }
 
 /// What the screen shows of a league. The gain is counted from the reading `since`, or else from the last one before
@@ -170,7 +170,7 @@ async fn view(
     *shown.0.lock().map_err(|e| e.to_string())? = league.clone();
     let dir = data_dir(&app)?;
     blocking(move || {
-        let prices = prices::load(&dir, &league, &now_ms, &prices::http)?;
+        let prices = prices::load(&dir, &league, &now_ms, &|p, q| prices::http(&dir, p, q))?;
         let _one = one_at_a_time();
         let now = latest(&dir, &league)?;
         let valuation = now.as_ref().map(|s| value::value(s, &prices.table));

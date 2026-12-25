@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 key=${UPDATER_KEY:-$HOME/.tauri/poe-local-stash-updater.key}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
 out=dist-release
+# What CHANGELOG.md says of this version.
+changes=$(awk -v v="$version" '/^## /{on = $2 == v; next} on' CHANGELOG.md)
+[ -n "$changes" ] || { echo "CHANGELOG.md says nothing of $version."; exit 1; }
 
 if [ "${1:-}" != --build-only ]; then
   [ -z "$(git status --porcelain)" ] || { echo "Commit first."; exit 1; }
@@ -37,5 +40,7 @@ echo "Built $version, sha256 $sha256"
 [ "${1:-}" != --build-only ] || exit 0
 
 gh release create "v$version" --draft --target "$(git rev-parse HEAD)" --title "$version" \
-  --notes "Commit $(git rev-parse HEAD). sha256 of poe-local-stash.exe: $sha256" \
+  --notes "$changes
+
+Commit $(git rev-parse HEAD). sha256 of poe-local-stash.exe: $sha256" \
   "$out/poe-local-stash.exe" "$out/latest.json" "$out/latest.json.sig"

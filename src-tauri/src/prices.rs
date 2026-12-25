@@ -110,18 +110,60 @@ struct Named {
     name: String,
 }
 
-pub fn http(path: &str, query: Query) -> Result<String, String> {
+/// Says which app asks and, as poe.ninja wants, where to reach who makes it.
+const USER_AGENT: &str = concat!(
+    "poe-local-stash/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/macrowalk/poe-local-stash)"
+);
+
+/// An answer and the tag poe.ninja gave it, to ask later whether it has changed.
+#[derive(Serialize, Deserialize)]
+struct Answer {
+    tag: String,
+    text: String,
+}
+
+/// Asks poe.ninja itself, with its last answers kept in `dir`.
+pub fn http(dir: &Path, path: &str, query: Query) -> Result<String, String> {
+    ask(BASE, dir, path, query)
+}
+
+/// An answer that has not changed since the last time is not sent again; the kept one is given.
+fn ask(base: &str, dir: &Path, path: &str, query: Query) -> Result<String, String> {
+    let mut name = path.to_string();
+    for (_, value) in query {
+        name = format!("{name} {value}");
+    }
+    let file = dir.join("answers").join(disk::file_name(&name));
+    // One that cannot be read is as good as none.
+    let kept: Option<Answer> = disk::read(&file).unwrap_or(None);
+
+    let fail = |e: ureq::Error| format!("poe.ninja: {e}");
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(20)))
-        .user_agent(concat!("poe-local-stash/", env!("CARGO_PKG_VERSION")))
+        .user_agent(USER_AGENT)
         .build()
         .into();
-    agent
-        .get(format!("{BASE}/{path}"))
-        .query_pairs(query.iter().copied())
-        .call()
-        .and_then(|mut r| r.body_mut().read_to_string())
-        .map_err(|e| format!("poe.ninja: {e}"))
+    let mut request = agent
+        .get(format!("{base}/{path}"))
+        .query_pairs(query.iter().copied());
+    if let Some(kept) = &kept {
+        request = request.header("If-None-Match", &kept.tag);
+    }
+    let mut response = request.call().map_err(fail)?;
+    if let (304, Some(kept)) = (response.status().as_u16(), kept) {
+        return Ok(kept.text);
+    }
+    let tag = response.headers().get("etag");
+    let tag = tag.and_then(|t| t.to_str().ok()).map(String::from);
+    let text = response.body_mut().read_to_string().map_err(fail)?;
+    if let Some(tag) = tag {
+        let answer = Answer { tag, text };
+        disk::write(&file, &answer)?;
+        return Ok(answer.text);
+    }
+    Ok(text)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -322,6 +364,77 @@ mod tests {
 
     fn offline(_: &str, _: Query) -> Result<String, String> {
         Err("no network".into())
+    }
+
+    /// Answers one request after another with `answers`, and gives back what was asked, in small letters.
+    fn server(answers: &'static [&'static str]) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let asked = std::thread::spawn(move || {
+            let answer = |text: &&str| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let lines = BufReader::new(&stream).lines().map(|l| l.unwrap());
+                let head: Vec<_> = lines.take_while(|l| !l.is_empty()).collect();
+                stream.write_all(text.as_bytes()).unwrap();
+                head.join("\n").to_lowercase()
+            };
+            answers.iter().map(answer).collect()
+        });
+        (base, asked)
+    }
+
+    const ONE: &str =
+        "HTTP/1.1 200 OK\r\nETag: W/one\r\nContent-Length: 3\r\nConnection: close\r\n\r\none";
+    const TWO: &str =
+        "HTTP/1.1 200 OK\r\nETag: W/two\r\nContent-Length: 3\r\nConnection: close\r\n\r\ntwo";
+    const SAME: &str = "HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n";
+
+    #[test]
+    fn a_list_that_has_not_changed_is_not_sent_again() {
+        let dir = TestDir::new("same");
+        let (base, asked) = server(&[ONE, SAME, TWO, SAME]);
+        let get = || ask(&base, &dir.0, "x", &[("league", "A"), ("type", "B")]).unwrap();
+        assert_eq!([get(), get(), get(), get()], ["one", "one", "two", "two"]);
+        let asked = asked.join().unwrap();
+        assert!(!asked[0].contains("if-none-match"));
+        assert!(asked[1].contains("if-none-match: w/one"));
+        assert!(asked[2].contains("if-none-match: w/one"));
+        assert!(asked[3].contains("if-none-match: w/two"));
+    }
+
+    #[test]
+    fn each_list_has_its_own_kept_answer() {
+        let dir = TestDir::new("own-answer");
+        let (base, asked) = server(&[ONE, TWO, SAME]);
+        let get = |kind| ask(&base, &dir.0, "x", &[("league", "A"), ("type", kind)]).unwrap();
+        assert_eq!([get("B"), get("C"), get("B")], ["one", "two", "one"]);
+        let asked = asked.join().unwrap();
+        assert!(!asked[1].contains("if-none-match"));
+        assert!(asked[2].contains("if-none-match: w/one"));
+    }
+
+    #[test]
+    fn a_damaged_kept_answer_is_asked_for_in_full() {
+        let dir = TestDir::new("damaged-answer");
+        let (base, asked) = server(&[ONE, TWO]);
+        let get = || ask(&base, &dir.0, "leagues", &[]).unwrap();
+        assert_eq!(get(), "one");
+        for file in std::fs::read_dir(dir.0.join("answers")).unwrap() {
+            std::fs::write(file.unwrap().path(), "").unwrap();
+        }
+        assert_eq!(get(), "two");
+        assert!(!asked.join().unwrap()[1].contains("if-none-match"));
+    }
+
+    #[test]
+    fn a_request_says_which_app_asks_and_where_to_reach_it() {
+        let dir = TestDir::new("contact");
+        let (base, asked) = server(&[ONE]);
+        ask(&base, &dir.0, "leagues", &[]).unwrap();
+        let asked = asked.join().unwrap();
+        assert!(asked[0].contains("user-agent: poe-local-stash/"));
+        assert!(asked[0].contains("https://github.com/macrowalk/poe-local-stash"));
     }
 
     #[test]

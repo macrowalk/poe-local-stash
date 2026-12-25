@@ -53,7 +53,7 @@ top in orange and leaves it out of the total until you answer.
 ### It keeps itself up to date
 
 When there is a new version, an *Update* button appears. One click and the app restarts as the new one, with everything you
-had.
+had. See [what changed](CHANGELOG.md) in each version.
 
 ## Questions
 
