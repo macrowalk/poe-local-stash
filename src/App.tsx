@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, type View } from './api.ts'
+import { checkUpdate, fillCount, installUpdate, leagues, onReading, openRepo, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Chart } from './Chart.tsx'
 import { ago, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
@@ -204,6 +204,22 @@ function Update() {
   )
 }
 
+function Footer() {
+  const [running, setRunning] = useState('')
+  useEffect(() => {
+    void version().then(setRunning)
+  }, [])
+  return (
+    <footer>
+      <span>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</span>
+      <span className="about">
+        {running && <span>v{running}</span>}
+        <button onClick={() => void openRepo()}>GitHub</button>
+      </span>
+    </footer>
+  )
+}
+
 export function App() {
   const [list, setList] = useState<League[]>([])
   const [league, setLeague] = useState('')
@@ -376,7 +392,7 @@ export function App() {
           </>
         )}
       </div>
-      <footer>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
+      <Footer />
     </main>
   )
 }

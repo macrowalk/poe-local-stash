@@ -9,8 +9,12 @@ header .quiet { display: flex; gap: 10px; margin-left: auto; min-width: 0; overf
 header select { min-width: 0; }
 button, select { background: #22252b; color: inherit; border: 1px solid #3a3e47; border-radius: 5px; padding: 4px 9px; font: inherit; }
 button:hover:enabled, select:hover { border-color: #6b6f79; }
+button:disabled { opacity: 0.55; }
 kbd { padding: 0 6px; border: 1px solid #4a4e57; border-radius: 4px; font: inherit; }
-footer { padding: 4px 12px; font-size: 12px; color: #9a978f; border-top: 1px solid #2a2d33; }
+footer { display: flex; justify-content: space-between; gap: 10px; padding: 4px 12px; font-size: 12px; color: #9a978f; border-top: 1px solid #2a2d33; }
+.about { display: flex; gap: 8px; }
+.about button { padding: 0; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+.about button:hover { color: #e6e3dc; }
 .quiet { color: #9a978f; }
 .problem { color: #ffb38a; }
 .update { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 12px; border-bottom: 1px solid #2a2d33; }

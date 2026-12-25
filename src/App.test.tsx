@@ -22,6 +22,7 @@ function core(view: unknown, more: Answers = {}) {
     view: () => view,
     read_key: () => 'F9',
     check_update: () => null,
+    version: () => '1.0.1',
     ...more,
   }
   mockWindows('main')
@@ -377,4 +378,13 @@ test('a failed look for updates is told quietly and does not stop the app', asyn
   expect(await total('3 divine')).toBeTruthy()
   expect(await screen.findByText(/Could not check for updates: no network/)).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('the footer tells the version and opens the repo', async () => {
+  let opened = 0
+  core(divines(3), { open_repo: () => void opened++ })
+  render(<App />)
+  expect(await screen.findByText('v1.0.1')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'GitHub' }))
+  expect(opened).toBe(1)
 })

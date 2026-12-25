@@ -10,7 +10,8 @@ use minisign_verify::{PublicKey, Signature};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const RELEASES: &str = "https://github.com/macrowalk/poe-local-stash/releases";
+const REPO: &str = "https://github.com/macrowalk/poe-local-stash";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Its other half signs the releases and is not in the repo.
 const KEY: &str = "RWRE+ZekD945+FcDgH17oFwZcYRiJC70eQjggzv9z2oFPe6n/y+7hen8";
 /// Tells the new app that the old one started it.
@@ -81,7 +82,7 @@ fn download(path: &str, patience: Duration) -> Result<Vec<u8>, String> {
         .build()
         .into();
     agent
-        .get(format!("{RELEASES}/{path}"))
+        .get(format!("{REPO}/releases/{path}"))
         .call()
         .and_then(|mut r| r.body_mut().with_config().limit(MOST_BYTES).read_to_vec())
         .map_err(|e| format!("GitHub: {e}"))
@@ -100,9 +101,30 @@ pub fn check() -> Result<Option<Note>, String> {
         &text("latest/download/latest.json")?,
         &text("latest/download/latest.json.sig")?,
         KEY,
-        env!("CARGO_PKG_VERSION"),
+        VERSION,
     )
 }
+
+/// Opens the repo's page in the player's browser.
+#[cfg(windows)]
+pub fn open_repo() {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    // SAFETY: a plain call; the address outlives it.
+    unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(REPO),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+}
+
+#[cfg(not(windows))]
+pub fn open_repo() {}
 
 /// Puts the newest release in this app's place and starts it. The caller then ends this one.
 pub fn install() -> Result<(), String> {

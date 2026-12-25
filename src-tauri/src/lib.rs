@@ -213,6 +213,16 @@ fn read_key(key: State<ReadKey>) -> Result<&'static str, String> {
     key.0.clone().map(|()| game::KEY)
 }
 
+#[tauri::command]
+fn version() -> &'static str {
+    update::VERSION
+}
+
+#[tauri::command]
+fn open_repo() {
+    update::open_repo();
+}
+
 /// The version of a newer release, if there is one.
 #[tauri::command]
 async fn check_update() -> Result<Option<String>, String> {
@@ -277,7 +287,9 @@ pub fn run() {
             fill_count,
             read_key,
             check_update,
-            install_update
+            install_update,
+            version,
+            open_repo
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");
