@@ -10,6 +10,7 @@ The newest version is at the top. The app offers it to you by itself.
   everything.
 - A narrow window shows every tab at the top and what you picked below.
 - *Gained* no longer leaves out a tab because you put something in one of its empty free slots, or took it out.
+- The line at the bottom is gone. This list and the link to GitHub are in *Settings*, the version is by the logo.
 - A new app icon.
 
 ## 1.2.1 (2026-12-25)

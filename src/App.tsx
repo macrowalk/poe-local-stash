@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { checkUpdate, fillCount, installUpdate, leagues, onReading, openRepo, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
+import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Chart } from './Chart.tsx'
 import { age, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
 import { useGlide, useKept, useNarrow, useNow } from './screen.ts'
+import { Mark, Notice } from './About.tsx'
 import { COLORS, Settings, STYLES } from './Settings.tsx'
 import { Stash } from './Stash.tsx'
 import { useZoom } from './zoom.ts'
@@ -265,18 +266,6 @@ function Update({ look }: { look: number }) {
   )
 }
 
-function Footer({ running }: { running: string }) {
-  return (
-    <footer>
-      <span>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</span>
-      <span className="about">
-        {running && <span>v{running}</span>}
-        <button onClick={() => void openRepo()}>GitHub</button>
-      </span>
-    </footer>
-  )
-}
-
 export function App() {
   const [list, setList] = useState<League[]>([])
   const [league, setLeague] = useState('')
@@ -446,7 +435,7 @@ export function App() {
       <div className="body">
         {table && !worth && (
           <div className="empty">
-            <img src="/logo.webp" alt="" />
+            <Mark running={running} />
             <h1>No stash read for this league yet</h1>
             <ol>
               <li>Open your stash in Path of Exile 2</li>
@@ -455,6 +444,7 @@ export function App() {
             </ol>
             <p className="quiet">Tabs it can read: {shown.readable.join(', ')}</p>
             <p className="quiet">The game window must be 900 to 2880 pixels high, 1080p for example.</p>
+            <Notice />
           </div>
         )}
         {table && worth && (
@@ -509,10 +499,7 @@ export function App() {
               {unknown > 0 && (
                 <p className="quiet">{unknown} {unknown === 1 ? 'item' : 'items'} in free slots not recognised</p>
               )}
-              <p className="mark">
-                <img src="/logo.webp" alt="" />
-                <span className="quiet">PoE Local Stash<br />{running && `v${running}`}</span>
-              </p>
+              {!narrow && <Mark running={running} />}
             </aside>
             <div className={seen === 'both' ? 'pane both' : 'pane'}>
               {seen !== 'list' && places && (
@@ -537,10 +524,10 @@ export function App() {
                 </Items>
               ))}
             </div>
+            {narrow && <Mark running={running} />}
           </>
         )}
       </div>
-      <Footer running={running} />
       {settings && (
         <Settings
           style={style}
@@ -549,7 +536,6 @@ export function App() {
           setColor={setColor}
           size={size}
           resize={resize}
-          version={running}
           close={() => setSettings(false)}
         />
       )}

@@ -12,9 +12,9 @@ button, select { background: var(--control); color: inherit; border: 1px solid v
 button:hover:enabled, select:hover { border-color: var(--edge-hover); }
 button:disabled { opacity: 0.55; }
 kbd { padding: 0 6px; border: 1px solid var(--edge-key); border-radius: 4px; font: inherit; }
-footer { display: flex; justify-content: space-between; gap: 10px; padding: 4px 12px; font-size: 12px; color: var(--quiet); border-top: 1px solid var(--line); }
-.about { display: flex; gap: 8px; }
-.about button { padding: 0; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+.about { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.notice { width: 100%; margin: 0; font-size: 12px; }
+.about button { padding: 0; background: none; border: 0; color: var(--quiet); text-decoration: underline; cursor: pointer; }
 .about button:hover { color: var(--text); }
 .quiet { color: var(--quiet); }
 .problem { color: var(--problem); }
@@ -24,7 +24,9 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 .icon { display: inline-block; flex: none; width: 24px; height: 24px; object-fit: contain; }
 .body { flex: 1; min-height: 0; display: flex; }
 .empty { margin: auto; max-width: 420px; padding: 12px; }
-.empty img { width: 132px; height: 132px; margin: 0 0 14px -4px; }
+.empty .mark { margin: 0 0 14px -4px; font-size: 13px; }
+.empty .mark img { width: 132px; height: 132px; }
+.empty .notice { margin-top: 18px; }
 .empty h1 { margin: 0; font-size: 20px; }
 .empty ol { margin: 16px 0; padding-left: 22px; font-size: 15px; line-height: 2; }
 .empty p { margin: 6px 0; font-size: 12px; }
@@ -56,8 +58,9 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 .thin { padding: 0 4px; border: 1px solid var(--edge-key); border-radius: 4px; font-size: 12px; color: var(--problem); }
 .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); }
 
-.mark { display: flex; align-items: center; gap: 12px; }
+.mark { display: flex; align-items: center; gap: 12px; font-size: 12px; }
 .side .mark { margin: auto 0 0; padding: 10px 6px 0; }
+.body > .mark { margin: 0; padding: 4px 12px 14px; }
 .mark img { width: 52px; height: 52px; }
 /* The gain has a color of its own in the bold style only. */
 .won { display: none; }
@@ -124,10 +127,14 @@ th:first-child { min-width: 270px; }
 
 dialog { width: min(440px, 100% - 32px); padding: 0; background: var(--part); color: inherit; border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 10px 36px #000a; }
 dialog::backdrop { background: #0009; }
-.settings { padding: 18px 20px 20px; }
-.settings h2 { display: flex; justify-content: space-between; margin: 0 0 16px; font-size: 17px; font-weight: 600; }
-.settings h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-.settings section + section { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.inside { padding: 18px 20px 20px; }
+.inside h2 { display: flex; justify-content: space-between; margin: 0 0 16px; font-size: 17px; font-weight: 600; }
+.inside h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.inside section + section { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.version { line-height: 1.5; }
+.version h3 .quiet { font-weight: 400; }
+.version ul { margin: 0; padding-left: 18px; }
+.version li + li { margin-top: 4px; }
 .plain { padding: 0 6px; background: none; border: 0; color: var(--quiet); font-size: 18px; line-height: 1.2; }
 .plain:hover { color: var(--text); }
 .looks { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 10px; }
@@ -141,9 +148,6 @@ dialog::backdrop { background: #0009; }
 .size h3 { margin: 0; }
 .size span:not(.quiet) { min-width: 46px; text-align: center; }
 .size .switch button { padding: 4px 13px; font-size: 15px; color: inherit; }
-.made { display: flex; align-items: center; gap: 12px; line-height: 1.5; }
-.made img { width: 72px; height: 72px; }
-.made b { font-size: 15px; font-weight: 600; }
 
 .both .unsure input { width: 46px; }
 .both .unsure select { width: 140px; }
@@ -189,7 +193,7 @@ dialog::backdrop { background: #0009; }
   .side .tabs > button:not(:has(span)) { order: 1; }
   .side .gained .number { font-size: 13px; }
   .side .gained label { order: 3; grid-column: 1 / -1; padding: 4px 0; }
-  .gained:not(:has([aria-pressed="true"])) label, .tabs .age, .bar, .side .mark { display: none; }
+  .gained:not(:has([aria-pressed="true"])) label, .tabs .age, .bar { display: none; }
   .side p { order: 4; margin: 4px 0 0; }
   .side .total { order: 0; }
   .pane { display: block; padding-bottom: 12px; }

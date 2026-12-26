@@ -1,5 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useState } from 'react'
+import { Notice } from './About.tsx'
 import { openRepo } from './api.ts'
+import { Changelog } from './Changelog.tsx'
+import { Dialog } from './Dialog.tsx'
 
 export const STYLES = ['simple', 'raised', 'bold'] as const
 export type Style = (typeof STYLES)[number]
@@ -53,26 +56,19 @@ function Preview({ style }: { style: Style }) {
   )
 }
 
-export function Settings({ style, setStyle, color, setColor, size, resize, version, close }: {
+export function Settings({ style, setStyle, color, setColor, size, resize, close }: {
   style: Style
   setStyle: (style: Style) => void
   color: Color
   setColor: (color: Color) => void
   size: number
   resize: (by: number) => void
-  version: string
   close: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current!.showModal(), [])
+  const [changes, setChanges] = useState(false)
   return (
-    // The dialog itself is only hit outside its content.
-    <dialog ref={dialog} aria-label="Settings" onClose={close} onClick={(e) => e.target === e.currentTarget && dialog.current!.close()}>
-      <div className="settings">
-        <h2>
-          Settings
-          <button className="plain" aria-label="Close" onClick={() => dialog.current!.close()}>×</button>
-        </h2>
+    <>
+      <Dialog title="Settings" close={close}>
         <section>
           <h3>Style</h3>
           <div className="looks">
@@ -104,18 +100,13 @@ export function Settings({ style, setStyle, color, setColor, size, resize, versi
             <button aria-label="Larger" onClick={() => resize(0.1)}>+</button>
           </div>
         </section>
-        <section className="made">
-          <img src="/logo.webp" alt="" />
-          <div>
-            <b>PoE Local Stash</b>
-            <br />
-            <span className="quiet about">
-              Version {version}
-              <button onClick={() => void openRepo()}>GitHub</button>
-            </span>
-          </div>
+        <section className="about">
+          <button onClick={() => setChanges(true)}>Changelog</button>
+          <button onClick={() => void openRepo()}>GitHub</button>
+          <Notice />
         </section>
-      </div>
-    </dialog>
+      </Dialog>
+      {changes && <Changelog close={() => setChanges(false)} />}
+    </>
   )
 }

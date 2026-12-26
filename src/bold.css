@@ -8,7 +8,6 @@
 
   header { gap: 14px; padding: 10px 20px; }
   kbd { font-weight: 650; }
-  footer { padding: 6px 20px 8px; }
 
   .side { width: 276px; padding: 14px 12px 8px 10px; }
   .side .total { gap: 10px; margin: 0 10px; font-size: 42px; font-weight: 560; letter-spacing: -.03em; line-height: 1; color: #f4f5f0; }

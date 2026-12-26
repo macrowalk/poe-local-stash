@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -396,13 +396,52 @@ test('a failed look for updates is told quietly and does not stop the app', asyn
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('the footer tells the version and opens the repo', async () => {
+const NOTICE = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
+
+test('the version stands by the logo only; Settings has the notice and opens the repo', async () => {
   let opened = 0
   core(divines(3), { open_repo: () => void opened++ })
   render(<App />)
-  expect(await screen.findByText('v1.0.1')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'GitHub' }))
+  expect((await screen.findAllByText(/1\.0\.1/)).length).toBe(1)
+  expect(screen.queryByText(NOTICE)).toBeNull()
+  click('Settings')
+  expect(screen.getAllByText(/1\.0\.1/).length).toBe(1)
+  expect(screen.getByText(NOTICE)).toBeTruthy()
+  click('GitHub')
   expect(opened).toBe(1)
+})
+
+test('the first screen has the notice and the version', async () => {
+  core({ ...divines(3), valuation: null })
+  render(<App />)
+  expect(await screen.findByText(NOTICE)).toBeTruthy()
+  expect(await screen.findByText(/1\.0\.1/)).toBeTruthy()
+})
+
+test('a narrow window has the version too, once', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  core(divines(3))
+  render(<App />)
+  expect((await screen.findAllByText(/1\.0\.1/)).length).toBe(1)
+})
+
+test('Settings opens the list of what changed, the newest version first', async () => {
+  core(divines(3))
+  render(<App />)
+  await total('3 divine')
+  click('Settings')
+  click('Changelog')
+  const dialog = screen.getByRole('dialog', { name: 'Changelog' })
+  const versions = [...dialog.querySelectorAll('h3')].map((h) => h.textContent!.split(' ')[0]!)
+  expect(versions.length).toBeGreaterThan(5)
+  expect(versions).toEqual(versions.toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true })))
+  // An item runs over several lines in the file and has words in *stars*.
+  const items = [...dialog.querySelectorAll('li')].map((l) => l.textContent)
+  expect(items).toContain('Easier on poe.ninja: prices that have not changed are no longer downloaded again, and the app tells poe.ninja where to reach its maker.')
+  expect(items).toContain('Refresh also looks for a new version of the app.')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog', { name: 'Changelog' })).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
 })
 
 test('Refresh also looks for a newer version, and a failed look is forgotten once one succeeds', async () => {
