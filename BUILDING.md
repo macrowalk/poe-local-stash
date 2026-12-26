@@ -16,9 +16,9 @@ npm run lint
 To try the reader on a saved screenshot of the whole game window, from `src-tauri/`:
 `cargo run --example read_page -- screenshot.png`
 
-The Windows `.exe`, built on Linux (needs clang, lld, llvm and cargo-xwin). The first makes the files in `dist-release/`; the
-second also makes a draft release from them, which nobody sees until it is published on GitHub. Raise the version in
-`src-tauri/Cargo.toml` and say what changed in `CHANGELOG.md` first. Both need the signing key.
+The Windows `.exe`, built on Linux (needs clang, lld, llvm and cargo-xwin). The first makes the app in
+`dist-release/`; the second also signs it and makes a draft release, which nobody sees until it is published on GitHub. Raise the version in
+`src-tauri/Cargo.toml` and say what changed in `CHANGELOG.md` first. The second needs the signing key and asks for its password.
 
 ```bash
 scripts/release.sh --build-only
