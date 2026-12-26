@@ -31,8 +31,9 @@ const MAYBE_APART: f32 = 0.70;
 /// 25 pages at up to 6 times their light: under 5 where a count ends, at least 15 where a digit follows and 8 where a bar
 /// hides half of it.
 const MAX_INK: f32 = 7.0;
-/// The same where no character stands before, so that nothing's outline can be left out.
-const MAX_INK_ALONE: f32 = 12.0;
+/// The same where no character stands before: the big slot, which has none of them without a number. It grows with the size
+/// only, as the thin strokes of "11" do. Measured on written numbers at 900 to 2880 high.
+const MAX_INK_ALONE: f32 = 5.0;
 /// The same for the point, which has so few pixels that one neighbor's edge spoils a tenth of them.
 const MAX_MISS_POINT: f32 = 0.25;
 const MAYBE_MISS_POINT: f32 = 0.40;
@@ -240,11 +241,11 @@ impl<'a> Text<'a> {
     pub fn ink(&self, left: usize, foot: usize, last: Option<(&Glyph, usize)>) -> bool {
         // Text is an outline and grows with the size, what is behind it grows with the size squared.
         let most = if last.is_some() {
-            MAX_INK
+            MAX_INK * self.scale.powf(1.5)
         } else {
-            MAX_INK_ALONE
+            MAX_INK_ALONE * self.scale
         };
-        self.inked(left, foot, last) as f32 >= most * self.scale.powf(1.5)
+        self.inked(left, foot, last) as f32 >= most
     }
 
     fn inked(&self, left: usize, foot: usize, last: Option<(&Glyph, usize)>) -> usize {

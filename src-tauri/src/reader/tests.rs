@@ -108,6 +108,11 @@ impl Picture {
             long(21.0),
             [10, 14, 40],
         );
+        self.draw(left, foot, text);
+    }
+
+    /// Only the characters, over what is there.
+    fn draw(&mut self, left: usize, foot: usize, text: &str) {
         let glyphs = digits::drawn(self.height);
         // Every outline is under every character, or a narrow one would lose its edge to the next.
         for outline in [true, false] {
@@ -522,6 +527,53 @@ fn a_written_count_is_read_at_every_height() {
             });
         }
     });
+}
+
+/// The big slot's number is not read, only noticed; one that goes unnoticed would count as a single item.
+#[test]
+fn a_number_in_the_centre_slot_is_noticed_at_every_height() {
+    let slot = PAGES[0].centre.as_ref().unwrap();
+    let clean = Picture::currency();
+    std::thread::scope(|s| {
+        for height in [900, 1080, 1200, 1440, 1600, 1800, 2160, 2880] {
+            let clean = &clean;
+            s.spawn(move || {
+                let page = at_height(clean, height, (43, 18));
+                let count = |p: &Picture| read(&p.frame()).unwrap().free[0].as_ref().unwrap().count;
+                assert_eq!(count(&page), Exact(1), "no number at {height}");
+                let (x, y) = (slot.x + (slot.w - 54) / 2, slot.y + (slot.h - 54) / 2);
+                let scale = height as f32 / HEIGHT as f32;
+                let (left, foot) = taken_at(scale, x + CENTRE_TEXT.0, y + CENTRE_TEXT.1);
+                for text in ["2", "7", "10", "11", "14", "17", "79"] {
+                    let mut p = Picture {
+                        rgb: page.rgb.clone(),
+                        ..page
+                    };
+                    p.draw(left, foot, text);
+                    assert_eq!(count(&p), Unsure(Why::Unreadable), "{text} at {height}");
+                }
+            });
+        }
+    });
+}
+
+/// The light is measured on free slots too, for a page whose own slots are all empty.
+#[test]
+fn in_hdr_a_page_with_only_free_slots_held_reads_the_same() {
+    let mut p = Picture::currency();
+    for slot in PAGES[0].slots {
+        p.fill(slot.x + 4, slot.y + 4, slot.w - 8, slot.h - 8, [12; 3]);
+    }
+    let truth = read(&p.frame()).unwrap();
+    assert!(truth.fixed.iter().all(|r| r.count == Empty));
+    assert!(truth.free.iter().flatten().count() >= 7);
+    for times in [1.5, 2.7, 3.5] {
+        let bright = Picture {
+            rgb: p.rgb.iter().map(|&v| brighter(v, times)).collect(),
+            ..p
+        };
+        assert_eq!(read(&bright.frame()).unwrap().free, truth.free, "{times}");
+    }
 }
 
 #[test]

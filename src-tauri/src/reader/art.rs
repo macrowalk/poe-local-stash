@@ -10,8 +10,8 @@ const PIXELS: &[u8] = include_bytes!("art.bin");
 /// One picture at all three sizes.
 const RECORD: usize = (35 * 35 + 32 * 32 + 27 * 27) * 3;
 
-/// How far off a picture may be, 0 to 1. Measured on 194 held slots and 18 with items poe.ninja does not price:
-/// the right picture is at most 0.46 off and in nine of ten slots under 0.35; for the unpriced ones the nearest picture
+/// How far off a picture may be, 0 to 1. Measured on 194 held slots and 18 with items that had no picture here then:
+/// the right picture is at most 0.46 off and in nine of ten slots under 0.35; for those 18 the nearest picture
 /// is 0.70 off or more.
 const KNOWN: f32 = 0.55;
 const SURE: f32 = 0.35;

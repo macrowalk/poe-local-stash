@@ -205,7 +205,8 @@ impl Frame<'_> {
 
     /// How many times as bright as normal the page's held slots are; `None` when it has none.
     fn light_of(&self, page: &Page) -> Option<f32> {
-        let held = page.slots.iter().filter(|s| self.blueness(s) >= NAVY);
+        let all = page.slots.iter().chain(page.free);
+        let held = all.filter(|s| self.blueness(s) >= NAVY);
         let mut blue: Vec<i32> = held
             .map(|s| self.edge(s, |[_, _, b]| i32::from(b)))
             .collect();
@@ -324,6 +325,7 @@ impl<'a> View<'a> {
         let starts: Vec<_> = page
             .slots
             .iter()
+            .chain(page.free)
             .filter(|s| taken.uncovered(s) && panel.blueness(s) >= NAVY)
             .map(|s| taken_at(scale, s.x + TEXT.0, s.y + TEXT.1))
             .collect();
