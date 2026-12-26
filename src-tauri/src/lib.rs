@@ -9,10 +9,11 @@ mod value;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 #[derive(Serialize)]
 struct View {
@@ -266,9 +267,51 @@ fn read_page(app: &AppHandle) -> Result<String, String> {
     Ok(league)
 }
 
+/// Asks the webview to use little memory while the window is minimized. Its scripts go on, so a tab read then still arrives.
+#[cfg(windows)]
+fn save_memory(window: &tauri::WebviewWindow, minimized: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows::core::Interface;
+    let level = if minimized {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    // An older WebView2 does not have it; the app then works as before.
+    let _ = window.with_webview(move |webview| {
+        // SAFETY: tauri runs this on the thread the webview belongs to.
+        let _ = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|w| w.cast::<ICoreWebView2_19>())
+                .and_then(|w| w.SetMemoryUsageTargetLevel(level))
+        };
+    });
+}
+
+#[cfg(not(windows))]
+fn save_memory(_window: &tauri::WebviewWindow, _minimized: bool) {}
+
 pub fn run() {
+    let was_minimized = AtomicBool::new(false);
     tauri::Builder::default()
         .manage(Shown::default())
+        .on_window_event(move |window, event| {
+            // Windows tells a minimized window that its size is 0 by 0.
+            let WindowEvent::Resized(size) = event else {
+                return;
+            };
+            let minimized = size.width == 0 && size.height == 0;
+            if was_minimized.swap(minimized, Ordering::Relaxed) != minimized {
+                if let Some(window) = window.get_webview_window(window.label()) {
+                    save_memory(&window, minimized);
+                }
+            }
+        })
         .setup(|app| {
             // After an update the old app may still be closing, and it holds the key until it is gone.
             if let Ok(exe) = std::env::current_exe() {

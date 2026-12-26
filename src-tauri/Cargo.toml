@@ -33,6 +33,9 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# The version wry uses; tauri has no call of its own for the memory target.
+webview2-com = "0.39"
+
 [dev-dependencies]
 # Reads the test pictures.
 png = "0.18"
@@ -40,3 +43,9 @@ png = "0.18"
 # Comparing pictures is far too slow without it.
 [profile.dev]
 opt-level = 2
+
+# A smaller file to download, for a slower build.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
