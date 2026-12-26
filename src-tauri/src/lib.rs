@@ -59,14 +59,17 @@ fn one_at_a_time() -> MutexGuard<'static, ()> {
 }
 
 /// The numbers the league's stashes are saved under, newest last.
-fn saved(dir: &Path, league: &str) -> Vec<i64> {
-    let Ok(entries) = std::fs::read_dir(league_dir(dir, league)) else {
-        return Vec::new();
+fn saved(dir: &Path, league: &str) -> Result<Vec<i64>, String> {
+    let folder = league_dir(dir, league);
+    let entries = match std::fs::read_dir(&folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", folder.display())),
     };
     let number = |e: std::fs::DirEntry| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok();
     let mut all: Vec<i64> = entries.flatten().filter_map(number).collect();
     all.sort_unstable();
-    all
+    Ok(all)
 }
 
 fn write(dir: &Path, number: i64, snapshot: &stash::Snapshot) -> Result<(), String> {
@@ -75,9 +78,9 @@ fn write(dir: &Path, number: i64, snapshot: &stash::Snapshot) -> Result<(), Stri
 }
 
 /// Saves a stash as the league's newest. Its number is the time now, or one more than the last number when that is
-/// later: a clock set back does not count.
+/// later, so the newest stash stays the newest when the clock is set back.
 fn save(dir: &Path, now: i64, snapshot: &stash::Snapshot) -> Result<(), String> {
-    let last = saved(dir, &snapshot.league).pop();
+    let last = saved(dir, &snapshot.league)?.pop();
     write(dir, last.map_or(now, |last| now.max(last + 1)), snapshot)
 }
 
@@ -88,7 +91,7 @@ fn load(dir: &Path, league: &str, number: i64) -> Result<Option<stash::Snapshot>
 
 /// The league's newest stash and its number.
 fn newest(dir: &Path, league: &str) -> Result<Option<(i64, stash::Snapshot)>, String> {
-    for number in saved(dir, league).into_iter().rev() {
+    for number in saved(dir, league)?.into_iter().rev() {
         if let Some(snapshot) = load(dir, league, number)? {
             return Ok(Some((number, snapshot)));
         }
@@ -109,7 +112,7 @@ const MAX_READINGS: usize = 30;
 /// The older readings that `now` can be compared with, newest first, each as the number of its last stash. The
 /// reading `now` belongs to is not among them.
 fn readings(dir: &Path, league: &str, now: &stash::Snapshot) -> Result<Vec<i64>, String> {
-    let all = saved(dir, league);
+    let all = saved(dir, league)?;
     let ends = all.windows(2).filter(|w| w[1] - w[0] >= APART_MS);
     let mut found = Vec::new();
     for number in ends.map(|w| w[0]).rev() {
@@ -245,8 +248,8 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// One picture, one reading, put into the league's newest stash. Returns the league.
-fn read_page(app: &AppHandle) -> Result<String, String> {
+/// One picture, and the league on the screen, which it belongs to.
+fn take(app: &AppHandle) -> Result<(String, game::Picture), String> {
     let picture = game::picture()?;
     let league = app
         .state::<Shown>()
@@ -257,6 +260,14 @@ fn read_page(app: &AppHandle) -> Result<String, String> {
     if league.is_empty() {
         return Err("Choose a league first".into());
     }
+    Ok((league, picture))
+}
+
+/// Reads the picture into the league's newest stash. Returns the league.
+fn read_page(
+    app: &AppHandle,
+    (league, picture): (String, game::Picture),
+) -> Result<String, String> {
     let reads = reader::read(&reader::Frame::new(
         picture.width,
         picture.height,
@@ -321,12 +332,21 @@ pub fn run() {
                     std::time::Duration::from_secs(if updated { 5 } else { 0 }),
                 );
             }
+            // The picture is taken at the press and read on another thread: the next press must not wait for it, or its
+            // picture would show a later tab.
+            let (hand, pictures) = std::sync::mpsc::channel::<Result<_, String>>();
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                for taken in pictures {
+                    let _ = match taken.and_then(|t| read_page(&handle, t)) {
+                        Ok(league) => handle.emit("stash-read", league),
+                        Err(why) => handle.emit("read-failed", why),
+                    };
+                }
+            });
             let handle = app.handle().clone();
             let key = game::on_key(move || {
-                let _ = match read_page(&handle) {
-                    Ok(league) => handle.emit("stash-read", league),
-                    Err(why) => handle.emit("read-failed", why),
-                };
+                let _ = hand.send(take(&handle));
             });
             app.manage(ReadKey(key));
             Ok(())
@@ -383,6 +403,27 @@ mod tests {
         read(&dir.0, 2000, "Currency", reader::Count::Exact(5));
         read(&dir.0, 1000, "Ritual", reader::Count::Exact(6));
         assert_eq!(shown(&dir.0).pages.len(), 2);
+    }
+
+    #[test]
+    fn a_damaged_stash_is_set_aside_and_the_one_before_it_is_shown() {
+        let dir = disk::TestDir::new("damaged-stash");
+        read(&dir.0, 1000, "Currency", reader::Count::Exact(5));
+        read(&dir.0, 2000, "Ritual", reader::Count::Exact(6));
+        let file = |name| league_dir(&dir.0, LEAGUE).join(name);
+        std::fs::write(file("2000.json"), "").unwrap();
+        assert_eq!(shown(&dir.0).taken_at, 1000);
+        assert!(file("2000.bad").exists());
+        read(&dir.0, 3000, "Ritual", reader::Count::Exact(6));
+        assert_eq!(shown(&dir.0).pages.len(), 2);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_not_an_empty_stash() {
+        let dir = disk::TestDir::new("no-folder");
+        std::fs::create_dir_all(dir.0.join("snapshots")).unwrap();
+        std::fs::write(league_dir(&dir.0, LEAGUE), "in the way").unwrap();
+        assert!(latest(&dir.0, LEAGUE).is_err());
     }
 
     #[test]

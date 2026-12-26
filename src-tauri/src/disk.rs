@@ -5,15 +5,20 @@ use std::path::Path;
 
 use serde::{de::DeserializeOwned, Serialize};
 
+/// What the file holds. A damaged one is renamed to `.bad` and counts as none, so it can neither stop the app nor be
+/// written over.
 pub fn read<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
-    let text = match std::fs::read_to_string(file) {
+    let text = match std::fs::read(file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("{}: {e}", file.display())),
     };
-    serde_json::from_str(&text)
-        .map(Some)
-        .map_err(|e| format!("{}: {e}", file.display()))
+    let value = serde_json::from_slice(&text).ok();
+    if value.is_none() {
+        std::fs::rename(file, file.with_extension("bad"))
+            .map_err(|e| format!("{}: {e}", file.display()))?;
+    }
+    Ok(value)
 }
 
 /// Writes beside the file, sees it onto the disk, then renames, so a crash or a power cut never leaves half a file.

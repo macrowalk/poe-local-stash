@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
@@ -136,16 +136,19 @@ fn ask(base: &str, dir: &Path, path: &str, query: Query) -> Result<String, Strin
         name = format!("{name} {value}");
     }
     let file = dir.join("answers").join(disk::file_name(&name));
-    // One that cannot be read is as good as none.
+    // One that cannot be read or written is only asked for in full again.
     let kept: Option<Answer> = disk::read(&file).unwrap_or(None);
 
     let fail = |e: ureq::Error| format!("poe.ninja: {e}");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(20)))
-        .user_agent(USER_AGENT)
-        .build()
-        .into();
-    let mut request = agent
+    // One for all lists, which then come over one connection.
+    static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(std::time::Duration::from_secs(20)))
+            .user_agent(USER_AGENT)
+            .build()
+            .into()
+    });
+    let mut request = AGENT
         .get(format!("{base}/{path}"))
         .query_pairs(query.iter().copied());
     if let Some(kept) = &kept {
@@ -160,7 +163,7 @@ fn ask(base: &str, dir: &Path, path: &str, query: Query) -> Result<String, Strin
     let text = response.body_mut().read_to_string().map_err(fail)?;
     if let Some(tag) = tag {
         let answer = Answer { tag, text };
-        disk::write(&file, &answer)?;
+        let _ = disk::write(&file, &answer);
         return Ok(answer.text);
     }
     Ok(text)
@@ -212,7 +215,8 @@ fn kept_or_fetched<T: Serialize + DeserializeOwned>(
             match fetch(kept.as_ref()) {
                 Ok(new) => {
                     disk::write(file, &new)?;
-                    std::fs::remove_file(&tried_file).map_err(|e| e.to_string())?;
+                    // Left behind it does no harm: the new prices are asked for first.
+                    let _ = std::fs::remove_file(&tried_file);
                     return Ok((new, None));
                 }
                 Err(e) => {
@@ -401,6 +405,16 @@ mod tests {
         assert!(asked[1].contains("if-none-match: w/one"));
         assert!(asked[2].contains("if-none-match: w/one"));
         assert!(asked[3].contains("if-none-match: w/two"));
+    }
+
+    #[test]
+    fn an_answer_that_cannot_be_kept_is_still_given() {
+        let dir = TestDir::new("not-kept");
+        std::fs::create_dir_all(&dir.0).unwrap();
+        std::fs::write(dir.0.join("answers"), "in the way").unwrap();
+        let (base, asked) = server(&[ONE]);
+        assert_eq!(ask(&base, &dir.0, "x", &[]).unwrap(), "one");
+        asked.join().unwrap();
     }
 
     #[test]

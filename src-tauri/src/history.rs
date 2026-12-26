@@ -21,7 +21,8 @@ pub struct Point {
     pub total: f64,
 }
 
-/// Notes what the stash is worth now and returns every point, oldest first.
+/// Notes what the stash is worth now and returns every point up to now, oldest first. Later points come from a clock
+/// that was ahead: they stay in the file and are left out until their time has come.
 pub fn note(
     dir: &Path,
     league: &str,
@@ -39,17 +40,22 @@ pub fn note(
         at,
         total: worth.total,
     };
-    if points
-        .last()
-        .is_some_and(|l| l.at == at && l.total == worth.total)
-    {
-        return Ok(points);
+    let mut here = points.partition_point(|p| p.from <= at);
+    let last = here.checked_sub(1).map(|i| points[i].clone());
+    match last {
+        Some(last) if last.at == at && last.total == worth.total => {}
+        last => {
+            if let Some(last) = last.filter(|last| at - last.from < STEP_MS) {
+                point.from = last.from;
+                points[here - 1] = point;
+            } else {
+                points.insert(here, point);
+                here += 1;
+            }
+            disk::write(&file, &points)?;
+        }
     }
-    if let Some(last) = points.pop_if(|last| at - last.from < STEP_MS) {
-        point.from = last.from;
-    }
-    points.push(point);
-    disk::write(&file, &points)?;
+    points.truncate(here);
     Ok(points)
 }
 
@@ -109,6 +115,36 @@ mod tests {
                 .unwrap()
                 .len(),
             2
+        );
+    }
+
+    #[test]
+    fn a_clock_that_was_ahead_hides_no_later_point() {
+        let dir = TestDir::new("history-ahead");
+        let mut seen = vec![];
+        for hour in [0, 24, 32, 25, 26, 27] {
+            let worth = worth(hour * 60 * MIN, hour as f64);
+            seen = note(&dir.0, "Standard", Some(&worth), &prices(0)).unwrap();
+        }
+        let totals = |points: &[Point]| points.iter().map(|p| p.total).collect::<Vec<_>>();
+        assert_eq!(totals(&seen), [0.0, 24.0, 25.0, 26.0, 27.0]);
+        // The one from the wrong clock is kept, and seen again once its time has come.
+        let later = worth(40 * 60 * MIN, 40.0);
+        let seen = note(&dir.0, "Standard", Some(&later), &prices(0)).unwrap();
+        assert_eq!(totals(&seen), [0.0, 24.0, 25.0, 26.0, 27.0, 32.0, 40.0]);
+    }
+
+    #[test]
+    fn a_damaged_history_is_set_aside_and_a_new_one_begins() {
+        let dir = TestDir::new("history-damaged");
+        let folder = dir.0.join("history");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Standard.json"), [0xff, 0]).unwrap();
+        let points = note(&dir.0, "Standard", Some(&worth(0, 1.0)), &prices(0)).unwrap();
+        assert_eq!(points.len(), 1);
+        assert_eq!(
+            std::fs::read(folder.join("Standard.bad")).unwrap(),
+            [0xff, 0]
         );
     }
 
