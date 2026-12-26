@@ -8,6 +8,10 @@ main { height: 100vh; min-width: 0; display: flex; flex-direction: column; }
 header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 header .quiet { display: flex; gap: 10px; margin-left: auto; min-width: 0; overflow: hidden; }
 header select { flex: none; }
+/* What went wrong with the prices gets a line of its own, so that all of it can be read. */
+header:has(.news .problem) { flex-wrap: wrap; }
+header .news:has(.problem) { order: 1; flex-wrap: wrap; width: 100%; margin: 0; white-space: normal; }
+header:has(.news .problem) select { margin-left: auto; }
 button, select { background: var(--control); color: inherit; border: 1px solid var(--edge); border-radius: 5px; padding: 4px 9px; font: inherit; }
 button:hover:enabled, select:hover { border-color: var(--edge-hover); }
 button:disabled { opacity: 0.55; }
@@ -22,6 +26,7 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 .icon { display: inline-block; flex: none; width: 24px; height: 24px; object-fit: contain; }
 .body { flex: 1; min-height: 0; display: flex; }
+.loading { margin: auto; }
 .empty { margin: auto; max-width: 420px; padding: 12px; }
 .empty .mark { margin: 0 0 14px -4px; font-size: 13px; }
 .empty .mark img { width: 132px; height: 132px; }
@@ -32,7 +37,7 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 
 .side { display: flex; flex-direction: column; width: 236px; flex: none; border-right: 1px solid var(--line); padding: 10px 8px; overflow: hidden auto; }
 .side p { margin: 4px 8px; font-size: 12px; }
-.side .total { display: flex; align-items: center; gap: 8px; margin: 0 6px; line-height: 1.2; font-size: 34px; font-weight: 600; white-space: nowrap; }
+.side .total { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; margin: 0 6px; line-height: 1.2; font-size: 34px; font-weight: 600; white-space: nowrap; }
 .total .icon { width: 30px; height: 30px; }
 .total small { font-size: 12px; font-weight: 400; color: var(--quiet); }
 .chart { margin: 8px 0; }
@@ -97,7 +102,7 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 .empty.slot { box-shadow: inset 0 0 0 1px var(--control); margin: 0; padding: 0; max-width: none; }
 .empty.slot[title] { box-shadow: none; }
 .empty.slot .icon { width: 56%; height: 56%; margin: 0; opacity: .13; filter: grayscale(1); }
-.tip { position: fixed; z-index: 9; padding: 7px 12px; background: var(--control); border: 1px solid var(--edge); border-radius: 5px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%); }
+.tip { position: fixed; z-index: 9; padding: 7px 12px; background: var(--control); border: 1px solid var(--edge); border-radius: 5px; width: max-content; max-width: 260px; pointer-events: none; transform: translate(-50%, -100%); }
 .tip.under { transform: translate(-50%, 0); }
 
 .list { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
@@ -122,7 +127,9 @@ th:first-child { min-width: 270px; }
 .unsure td { color: var(--problem); }
 .unsure select { padding: 1px 6px; max-width: 100%; }
 .unsure form { margin: 0; }
-.unsure input { width: 80px; text-align: right; font: inherit; }
+/* The arrows would hide half of a long count. */
+.unsure input { width: 80px; text-align: right; font: inherit; appearance: textfield; }
+.unsure input::-webkit-inner-spin-button { appearance: none; }
 
 dialog { width: min(440px, 100% - 32px); padding: 0; background: var(--part); color: inherit; border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 10px 36px #000a; }
 dialog::backdrop { background: #0009; }
@@ -148,7 +155,7 @@ dialog::backdrop { background: #0009; }
 .size span:not(.quiet) { min-width: 46px; text-align: center; }
 .size .switch button { padding: 4px 13px; font-size: 15px; color: inherit; }
 
-.both .unsure input { width: 46px; }
+.both .unsure input { width: 56px; }
 .both .unsure select { width: 140px; }
 .both .why { white-space: normal; }
 
@@ -157,16 +164,11 @@ dialog::backdrop { background: #0009; }
   .pane.both { grid-template: minmax(min(330px, 60%), 1.1fr) minmax(0, 1fr) / 1fr; }
   .both .list { border-left: 0; border-top: 1px solid var(--line); }
 }
-@media (max-width: 1000px) {
-  header:has(.news .problem) { flex-wrap: wrap; }
-  header .news:has(.problem) { order: 1; width: 100%; margin: 0; }
-  header:has(.news .problem) select { margin-left: auto; }
-}
 @media (max-width: 860px) {
   .side { width: 200px; }
   .tabs button .age { display: none; }
   .tabs .age + .number { min-width: 0; margin-left: auto; }
-  .side .total { gap: 6px; margin: 0; font-size: 25px; }
+  .side .total { column-gap: 6px; margin: 0; font-size: 25px; }
   .list :is(.tab, .week) { display: none; }
   th:first-child { width: 100%; min-width: 0; }
   th, td { padding: 2px 6px; }
@@ -182,7 +184,7 @@ dialog::backdrop { background: #0009; }
   .body { display: block; overflow: auto; }
   .side { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: auto; border: 0; padding: 10px 12px; overflow: visible; }
   .side > * { grid-column: 1 / -1; }
-  .side .total { font-size: 40px; gap: 10px; }
+  .side .total { font-size: 40px; column-gap: 10px; }
   .total .icon { width: 36px; height: 36px; }
   .side .tabs { display: contents; }
   .side .tabs > * { order: 2; grid-column: auto; width: auto; min-width: 0; padding: 5px 8px; white-space: nowrap; }

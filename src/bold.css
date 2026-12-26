@@ -10,7 +10,7 @@
   kbd { font-weight: 650; }
 
   .side { width: 276px; padding: 14px 12px 8px 10px; }
-  .side .total { gap: 10px; margin: 0 10px; font-size: 42px; font-weight: 560; letter-spacing: -.03em; line-height: 1; color: #f4f5f0; }
+  .side .total { column-gap: 10px; margin: 0 10px; font-size: 42px; font-weight: 560; letter-spacing: -.03em; line-height: 1; color: #f4f5f0; }
   .total small { font-size: 12.5px; letter-spacing: 0; line-height: 1.35; }
   .total .icon { width: 34px; height: 34px; }
   .chart { margin: 12px 10px 8px; }

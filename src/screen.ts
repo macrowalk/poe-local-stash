@@ -75,5 +75,7 @@ export function useGlide() {
   })
   return () => {
     before.current = pictures()
+    // A click that changes nothing draws nothing: these places must not serve a later change.
+    requestAnimationFrame(() => { before.current = null })
   }
 }

@@ -3,7 +3,7 @@ import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
-import { amount, whole } from './format.ts'
+import { amount, signed, whole } from './format.ts'
 
 // jsdom draws nothing, so it leaves these out.
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
@@ -131,6 +131,94 @@ test('an unsure count is asked for and saved', async () => {
   expect(screen.queryByLabelText('Count of Chaos Orb')).toBeNull()
 })
 
+test('an unsure count is saved once, however often Enter is pressed, and can be tried again when that failed', async () => {
+  let answer: (value?: unknown) => void = () => {}
+  let refuse: (why: string) => void = () => {}
+  let asked = 0
+  core(divines(3, [{ name: 'Chaos Orb', tab: 'Currency', why: 'shortened' }]), {
+    fill_count: () => {
+      asked++
+      return new Promise((done, fail) => [answer, refuse] = [done, fail])
+    },
+  })
+  render(<App />)
+  const box = await screen.findByLabelText<HTMLInputElement>('Count of Chaos Orb')
+  fireEvent.change(box, { target: { value: '5' } })
+  fireEvent.submit(box)
+  fireEvent.submit(box)
+  expect(asked).toBe(1)
+  await act(async () => refuse('no room on the disk'))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/no room/)
+  fireEvent.submit(box)
+  expect(asked).toBe(2)
+  await act(async () => answer())
+})
+
+test('a count typed before the item is picked is saved with the pick, unless it is no whole number', async () => {
+  const saved: unknown[] = []
+  const unsure = { name: 'Exalted Orb', tab: 'Currency', slot: 4, choices: ['Exalted Orb', 'Greater Exalted Orb'], why: 'unreadable' }
+  core(divines(3, [unsure]), { fill_count: (args) => void saved.push((args as { answer: unknown }).answer) })
+  render(<App />)
+  const box = await screen.findByLabelText('Count of Exalted Orb')
+  const pick = (name: string) => act(async () => fireEvent.change(screen.getByLabelText('Item in Currency'), { target: { value: name } }))
+  fireEvent.change(box, { target: { value: '1.5' } })
+  await pick('Exalted Orb')
+  expect(saved).toEqual([])
+  fireEvent.change(box, { target: { value: '5' } })
+  await pick('Greater Exalted Orb')
+  expect(saved).toEqual([{ tab: 'Currency', slot: 4, name: 'Greater Exalted Orb', count: 5 }])
+})
+
+test('what is told of a slot goes when its item does', async () => {
+  let held = divines(3)
+  core(null, { view: () => held })
+  render(<App />)
+  fireEvent.pointerEnter(await screen.findByRole('group', { name: 'Divine Orb' }))
+  expect(document.querySelector('.tip')!.textContent).toMatch(/3 × 1/)
+  held = divines(5)
+  await act(() => emit('stash-read', 'Standard'))
+  expect(document.querySelector('.tip')!.textContent).toMatch(/5 × 1/)
+  held = { ...divines(0), valuation: { ...divines(0).valuation, rows: [] } }
+  await act(() => emit('stash-read', 'Standard'))
+  expect(document.querySelector('.tip')).toBeNull()
+})
+
+test('a press that began inside a window does not close it, one beside it does', async () => {
+  core(divines(3))
+  render(<App />)
+  await total('3 divine')
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.pointerDown(within(dialog).getByRole('heading', { name: /Settings/ }))
+  fireEvent.click(dialog)
+  expect(screen.queryByRole('dialog')).toBeTruthy()
+  fireEvent.pointerDown(dialog)
+  fireEvent.click(dialog)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('says that prices are loading, and when there is no league to load', async () => {
+  let give: (found: unknown) => void = () => {}
+  core(null, { leagues: () => new Promise((done) => give = done) })
+  render(<App />)
+  expect(await screen.findByText('Loading prices…')).toBeTruthy()
+  await act(async () => give([]))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/no leagues/)
+  expect(screen.queryByText('Loading prices…')).toBeNull()
+})
+
+test('a change that rounds to nothing has no sign', () => {
+  expect([signed(0.3, whole), signed(-0.3, whole), signed(-0.6, whole)]).toEqual(['0', '0', '−1'])
+  expect(signed(-0.02)).toBe('−0.02')
+})
+
+test('says so when nothing was gained or used', async () => {
+  core({ ...divines(3), readings: [1], gain: { since: 1, total: 0, rows: [] } })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /^Gained/ }))
+  expect(screen.getByText('Nothing came in or went out')).toBeTruthy()
+})
+
 test('a click on a tab shows only its items, and a second click shows all again', async () => {
   const view = divines(3)
   view.valuation.tabs.push({ name: 'Ritual', value: 1, at: 8, unknown: 0 })
@@ -192,14 +280,14 @@ test('items worth little are folded into one line until it is clicked', async ()
 test('an item that looks like others is picked from a list and saved with its count', async () => {
   const saved: unknown[] = []
   const unsure = { name: 'Exalted Orb', tab: 'Currency', slot: 4, choices: ['Exalted Orb', 'Greater Exalted Orb'], count: 6 }
-  core(divines(3, [unsure]), { fill_count: (args) => void saved.push((args as { answer: unknown }).answer) })
+  core(divines(3, [unsure, { ...unsure, slot: 5 }]), { fill_count: (args) => void saved.push((args as { answer: unknown }).answer) })
   render(<App />)
-  const list = await screen.findByLabelText('Item in Currency')
-  fireEvent.change(list, { target: { value: 'Greater Exalted Orb' } })
-  fireEvent.change(list, { target: { value: 'None of these' } })
+  const [first, second] = await screen.findAllByLabelText('Item in Currency')
+  await act(async () => fireEvent.change(first!, { target: { value: 'Greater Exalted Orb' } }))
+  await act(async () => fireEvent.change(second!, { target: { value: 'None of these' } }))
   expect(saved).toEqual([
     { tab: 'Currency', slot: 4, name: 'Greater Exalted Orb', count: 6 },
-    { tab: 'Currency', slot: 4, name: 'Exalted Orb', count: 0 },
+    { tab: 'Currency', slot: 5, name: 'Exalted Orb', count: 0 },
   ])
 })
 

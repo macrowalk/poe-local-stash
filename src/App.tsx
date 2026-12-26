@@ -28,15 +28,25 @@ const NONE = 'None of these'
 function UnsureRow({ unsure, worthFirst, save }: {
   unsure: Unsure
   worthFirst: boolean
-  save: (name: string, count: number) => void
+  /** Tells whether it was saved. */
+  save: (name: string, count: number) => Promise<boolean>
 }) {
   const { choices, count } = unsure
   const [name, setName] = useState(choices ? '' : unsure.name)
   const [text, setText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const box = useRef<HTMLInputElement>(null)
+  /** Once: the row goes when the stash is shown again, which can take a while. */
+  async function send(name: string, count: number) {
+    if (saving) return
+    setSaving(true)
+    if (!(await save(name, count))) setSaving(false)
+  }
   function pick(chosen: string) {
     setName(chosen)
-    if (chosen === NONE) save(unsure.name, 0)
-    else if (chosen && count !== undefined) save(chosen, count)
+    if (chosen === NONE) void send(unsure.name, 0)
+    else if (chosen && count !== undefined) void send(chosen, count)
+    else if (chosen && text && box.current!.checkValidity()) void send(chosen, Number(text))
   }
   const why = <td key="why" className="number why">{unsure.why ? WHY[unsure.why] : 'looks alike'}</td>
   return (
@@ -45,7 +55,7 @@ function UnsureRow({ unsure, worthFirst, save }: {
         {choices ? (
           <span className="name">
             <Icon name={name || unsure.name} />
-            <select aria-label={`Item in ${unsure.tab}`} value={name} onChange={(e) => pick(e.target.value)}>
+            <select aria-label={`Item in ${unsure.tab}`} disabled={saving} value={name} onChange={(e) => pick(e.target.value)}>
               <option value="">Which item?</option>
               {[...choices, NONE].map((c) => <option key={c}>{c}</option>)}
             </select>
@@ -60,10 +70,12 @@ function UnsureRow({ unsure, worthFirst, save }: {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (text && name) save(name, Number(text))
+              if (text && name) void send(name, Number(text))
             }}
           >
             <input
+              ref={box}
+              disabled={saving}
               type="number"
               min="0"
               max="4294967295"
@@ -317,7 +329,9 @@ export function App() {
       const found = await leagues()
       setList(found)
       // A tab read in the meantime has already chosen a league.
-      if (found[0] && !wanted.current) await show(found[0].id)
+      if (wanted.current) return
+      if (found[0]) await show(found[0].id)
+      else setProblem('poe.ninja has no leagues right now. Try Refresh later.')
     } catch (e) {
       setProblem(String(e))
     }
@@ -332,10 +346,12 @@ export function App() {
   async function fill(takenAt: number, answer: Answer) {
     try {
       await fillCount(league, takenAt, answer)
-      if (wanted.current === league) await show(league)
     } catch (e) {
       setProblem(String(e))
+      return false
     }
+    if (wanted.current === league) await show(league)
+    return true
   }
 
   useEffect(() => {
@@ -436,6 +452,7 @@ export function App() {
       {keyProblem && <p className="problem">{keyProblem}</p>}
       {problem && <p role="alert" className="problem">{problem}</p>}
       <div className="body">
+        {!shown && !problem && <p className="loading quiet">Loading prices…</p>}
         {table && !worth && (
           <div className="empty">
             {mark}
@@ -513,7 +530,9 @@ export function App() {
               )}
               {seen === 'list' && heading}
               {seen !== 'stash' && (gain && gained ? (
-                <Items key="gained" rows={gains} unit={table.primary} gained {...listed} />
+                <Items key="gained" rows={gains} unit={table.primary} gained {...listed}>
+                  {!gains.length && <tr><td colSpan={6} className="quiet">Nothing came in or went out</td></tr>}
+                </Items>
               ) : (
                 <Items key={`tab ${picked}`} rows={rows} unit={table.primary} {...listed}>
                   {unsure.map((u) => (
@@ -521,7 +540,7 @@ export function App() {
                       key={`${worth.takenAt} ${u.tab} ${u.slot} ${u.name}`}
                       unsure={u}
                       worthFirst={worthFirst}
-                      save={(name, count) => void fill(worth.takenAt, { tab: u.tab, slot: u.slot, name, count })}
+                      save={(name, count) => fill(worth.takenAt, { tab: u.tab, slot: u.slot, name, count })}
                     />
                   ))}
                 </Items>

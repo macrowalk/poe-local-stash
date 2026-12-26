@@ -2,8 +2,11 @@
 export const amount = (n: number) =>
   (n + 0).toLocaleString('en-US', Math.abs(n) < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 1 })
 export const whole = (n: number) => (n + 0).toLocaleString('en-US', { maximumFractionDigits: 0 })
-/** With its sign, for what came in or went out. */
-export const signed = (n: number, write = amount) => (n > 0 ? '+' : n < 0 ? '−' : '') + write(Math.abs(n))
+/** With its sign, for what came in or went out. What is written as 0 has none. */
+export const signed = (n: number, write = amount) => {
+  const text = write(Math.abs(n))
+  return (text === '0' ? '' : n > 0 ? '+' : '−') + text
+}
 export const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 export const time = (ms: number) =>
   new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })

@@ -24,7 +24,7 @@ function filled(places: Place[], rows: Row[], unsure: Unsure[]) {
   return held
 }
 
-/** As short as the game writes it; the list has the whole number. */
+/** Short enough for a slot; the list has the whole number. */
 const short = (n: number) => (n < 10_000 ? String(n) : `${Math.floor(n / 1000)}K`)
 
 /** The stash tab as the game lays it out, with what each stack is worth. */
@@ -37,8 +37,10 @@ export function Stash({ places, rows, unsure, unit, hot, point }: {
   hot: string
   point: (id: string) => void
 }) {
-  const [tip, setTip] = useState<{ row: Row; x: number; y: number; under: boolean } | null>(null)
+  const [tip, setTip] = useState<{ id: string; x: number; y: number; under: boolean } | null>(null)
   const held = filled(places, rows, unsure)
+  // The slot under the mouse can change or go without the mouse leaving it.
+  const told = tip && hot === tip.id && rows.find((r) => r.item.id === tip.id)
   const left = Math.min(...places.map((p) => p.x))
   const top = Math.min(...places.map((p) => p.y))
   const width = Math.max(...places.map((p) => p.x + p.w)) - left
@@ -62,7 +64,7 @@ export function Stash({ places, rows, unsure, unit, hot, point }: {
           const box = e.currentTarget.getBoundingClientRect()
           const under = box.top < 90
           const middle = box.left + box.width / 2
-          setTip({ row, x: Math.max(130, Math.min(innerWidth - 130, middle)), y: under ? box.bottom + 6 : box.top - 6, under })
+          setTip({ id, x: Math.max(130, Math.min(innerWidth - 130, middle)), y: under ? box.bottom + 6 : box.top - 6, under })
           point(id)
         }}
         onPointerLeave={() => {
@@ -90,17 +92,17 @@ export function Stash({ places, rows, unsure, unit, hot, point }: {
           </div>
         ))}
       </div>
-      {tip && (
+      {tip && told && (
         <div className={tip.under ? 'tip under' : 'tip'} style={{ left: tip.x, top: tip.y }}>
-          <b>{tip.row.item.name}</b>
+          <b>{told.item.name}</b>
           <br />
-          {tip.row.value === null ? 'no price' : (
+          {told.value === null ? 'no price' : (
             <>
-              <b>{amount(tip.row.value)}</b>{' '}
-              <span className="quiet">{unit}, {whole(tip.row.item.stack)} × {amount(tip.row.value / tip.row.item.stack)}</span>
+              <b>{amount(told.value)}</b>{' '}
+              <span className="quiet">{unit}, {whole(told.item.stack)} × {amount(told.value / told.item.stack)}</span>
             </>
           )}
-          {tip.row.change !== null && tip.row.change !== undefined && <span className="quiet">, {signed(tip.row.change, whole)}% in 7 days</span>}
+          {told.change !== null && told.change !== undefined && <span className="quiet">, {signed(told.change, whole)}% in 7 days</span>}
         </div>
       )}
     </div>
