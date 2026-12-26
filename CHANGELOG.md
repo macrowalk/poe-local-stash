@@ -2,6 +2,11 @@
 
 The newest version is at the top. The app offers it to you by itself.
 
+## Next version (not released yet)
+
+- F9 shows the tab at once and no longer waits for new prices. They follow when they are in.
+- When your internet drops for a moment, the next F9 or *Refresh* gets new prices. Before, the app waited 10 minutes.
+
 ## 1.3.0 (2026-12-25)
 
 - Your stash tab is drawn the way the game shows it, with what each stack is worth, beside the list. Point at an item on one

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
+import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, savedView, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Changelog } from './Changelog.tsx'
 import { Chart } from './Chart.tsx'
 import { age, amount, signed, time, whole } from './format.ts'
@@ -305,7 +305,8 @@ export function App() {
   /** The reading the player chose to count the gain from. */
   const since = useRef<number | null>(null)
 
-  async function show(id: string) {
+  /** After a reading (`read`) the stash shows with the saved prices first, and newer ones follow. */
+  async function show(id: string, read = false) {
     if (wanted.current !== id) {
       setShown(null)
       since.current = null
@@ -315,6 +316,9 @@ export function App() {
     setLeague(id)
     setProblem('')
     try {
+      const first = read && (await savedView(id, since.current))
+      if (asked.current !== turn) return
+      if (first) setShown(first)
       const next = await view(id, since.current)
       // An answer that comes after a newer question is dropped.
       if (asked.current === turn) setShown(next)
@@ -357,13 +361,13 @@ export function App() {
       setProblem(String(e))
       return false
     }
-    if (wanted.current === league) await show(league)
+    if (wanted.current === league) await show(league, true)
     return true
   }
 
   useEffect(() => {
     readKey().then(setKey, (e) => setKeyProblem(String(e)))
-    return onReading((id) => void show(id), setProblem)
+    return onReading((id) => void show(id, true), setProblem)
   }, [])
 
   useEffect(() => {

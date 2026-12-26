@@ -165,7 +165,8 @@ async fn leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
 }
 
 /// What the screen shows of a league. The gain is counted from the reading `since`, or else from the last one before
-/// `today`, the time the player's day began.
+/// `today`, the time the player's day began. With `saved` only the prices on disk are used, and it is `None` when there
+/// are none.
 #[tauri::command]
 async fn view(
     app: AppHandle,
@@ -173,11 +174,19 @@ async fn view(
     league: String,
     since: Option<i64>,
     today: i64,
-) -> Result<View, String> {
+    saved: bool,
+) -> Result<Option<View>, String> {
     *shown.0.lock().map_err(|e| e.to_string())? = league.clone();
     let dir = data_dir(&app)?;
     blocking(move || {
-        let prices = prices::load(&dir, &league, &now_ms, &|p, q| prices::http(&dir, p, q))?;
+        let prices = if saved {
+            match prices::saved(&dir, &league)? {
+                Some(prices) => prices,
+                None => return Ok(None),
+            }
+        } else {
+            prices::load(&dir, &league, &now_ms, &|p, q| prices::http(&dir, p, q))?
+        };
         let _one = one_at_a_time();
         let now = latest(&dir, &league)?;
         let valuation = now.as_ref().map(|s| value::value(s, &prices.table));
@@ -191,7 +200,7 @@ async fn view(
             }
             _ => None,
         };
-        Ok(View {
+        Ok(Some(View {
             prices,
             valuation,
             history,
@@ -202,7 +211,7 @@ async fn view(
                 .iter()
                 .map(|p| (p.name, p.places().collect()))
                 .collect(),
-        })
+        }))
     })
     .await
 }

@@ -31,6 +31,8 @@ const TYPES: [&str; 15] = [
 const FRESH_MS: i64 = 600_000;
 /// A refresh goes on without this many lists; one more and it has failed, so a lost network is not asked 15 times.
 const MAX_FAILED: usize = 3;
+/// The error of a try that ended before anything was sent to poe.ninja. Only such a try is not followed by a wait.
+const OFFLINE: &str = "no internet connection, or poe.ninja could not be found";
 /// New leagues are rare.
 const LEAGUES_FRESH_MS: i64 = 3_600_000;
 
@@ -124,6 +126,25 @@ struct Answer {
     text: String,
 }
 
+/// The error in words: `OFFLINE` when the address was not found or there is no network. A connection that was refused or
+/// cut, or got no answer, may be poe.ninja's doing and is not one of these.
+fn says(e: ureq::Error) -> String {
+    use std::io::ErrorKind::{HostUnreachable, NetworkDown, NetworkUnreachable};
+    let unsent = match &e {
+        ureq::Error::HostNotFound | ureq::Error::Timeout(ureq::Timeout::Resolve) => true,
+        // Windows' own numbers for a name that was not found; Rust has no kind for them.
+        ureq::Error::Io(e) => {
+            matches!(e.raw_os_error(), Some(11001..=11004))
+                || matches!(e.kind(), HostUnreachable | NetworkDown | NetworkUnreachable)
+        }
+        _ => false,
+    };
+    if unsent {
+        return OFFLINE.into();
+    }
+    format!("poe.ninja: {e}")
+}
+
 /// Asks poe.ninja itself, with its last answers kept in `dir`.
 pub fn http(dir: &Path, path: &str, query: Query) -> Result<String, String> {
     ask(BASE, dir, path, query)
@@ -139,11 +160,11 @@ fn ask(base: &str, dir: &Path, path: &str, query: Query) -> Result<String, Strin
     // One that cannot be read or written is only asked for in full again.
     let kept: Option<Answer> = disk::read(&file).unwrap_or(None);
 
-    let fail = |e: ureq::Error| format!("poe.ninja: {e}");
     // One for all lists, which then come over one connection.
     static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
         ureq::Agent::config_builder()
             .timeout_global(Some(std::time::Duration::from_secs(20)))
+            .timeout_resolve(Some(std::time::Duration::from_secs(5)))
             .user_agent(USER_AGENT)
             .build()
             .into()
@@ -154,13 +175,16 @@ fn ask(base: &str, dir: &Path, path: &str, query: Query) -> Result<String, Strin
     if let Some(kept) = &kept {
         request = request.header("If-None-Match", &kept.tag);
     }
-    let mut response = request.call().map_err(fail)?;
+    let mut response = request.call().map_err(says)?;
     if let (304, Some(kept)) = (response.status().as_u16(), kept) {
         return Ok(kept.text);
     }
     let tag = response.headers().get("etag");
     let tag = tag.and_then(|t| t.to_str().ok()).map(String::from);
-    let text = response.body_mut().read_to_string().map_err(fail)?;
+    let text = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("poe.ninja: {e}"))?;
     if let Some(tag) = tag {
         let answer = Answer { tag, text };
         let _ = disk::write(&file, &answer);
@@ -184,7 +208,7 @@ struct Tried {
 }
 
 /// What `file` keeps while it is younger than `fresh`, else a new fetch. After a failed fetch the next one waits
-/// `FRESH_MS`, also across a restart. The second value says why an old copy was given.
+/// `FRESH_MS`, also across a restart, unless nothing was sent (`OFFLINE`). The second value says why an old copy was given.
 fn kept_or_fetched<T: Serialize + DeserializeOwned>(
     file: &Path,
     fresh: i64,
@@ -206,8 +230,9 @@ fn kept_or_fetched<T: Serialize + DeserializeOwned>(
     };
     let tried_file = file.with_extension("tried");
     let tried: Option<Tried> = disk::read(&tried_file).unwrap_or(None);
+    let wait = |error| format!("{error}; it waits 10 minutes between tries");
     let error = match tried {
-        Some(t) if (0..FRESH_MS).contains(&(now - t.at)) => t.error,
+        Some(t) if (0..FRESH_MS).contains(&(now - t.at)) => wait(t.error),
         _ => {
             let note = |error: String| disk::write(&tried_file, &Tried { at: clock(), error });
             // Noted before the first request, so a crash halfway also waits.
@@ -219,14 +244,17 @@ fn kept_or_fetched<T: Serialize + DeserializeOwned>(
                     let _ = std::fs::remove_file(&tried_file);
                     return Ok((new, None));
                 }
+                Err(e) if e == OFFLINE => {
+                    let _ = std::fs::remove_file(&tried_file);
+                    format!("{e}; Refresh tries again")
+                }
                 Err(e) => {
                     note(e.clone())?;
-                    e
+                    wait(e)
                 }
             }
         }
     };
-    let error = format!("{error}; it waits 10 minutes between tries");
     match kept {
         Some(old) => Ok((old, Some(error))),
         None => Err(error),
@@ -255,6 +283,15 @@ pub fn load(dir: &Path, league: &str, clock: Clock, fetch: Fetch) -> Result<Pric
         table,
         refresh_error,
     })
+}
+
+/// The prices on disk, however old, without asking poe.ninja or waiting for a refresh that is under way.
+pub fn saved(dir: &Path, league: &str) -> Result<Option<Prices>, String> {
+    let table = disk::read(&dir.join("prices").join(disk::file_name(league)))?;
+    Ok(table.map(|table| Prices {
+        table,
+        refresh_error: None,
+    }))
 }
 
 fn fetch_list(league: &str, kind: &str, fetch: Fetch) -> Result<Overview, String> {
@@ -298,7 +335,8 @@ fn fetch_table(
         });
         match list {
             Ok(list) => add(&mut table, list),
-            Err(e) if table.old.len() == MAX_FAILED => return Err(e),
+            // With the list's name it is not `OFFLINE`: poe.ninja has answered before this.
+            Err(e) if table.old.len() == MAX_FAILED => return Err(format!("{kind}: {e}")),
             Err(_) => {
                 let from =
                     kept.and_then(|k| k.old.get(*kind).copied().unwrap_or(Some(k.fetched_at)));
@@ -619,6 +657,80 @@ mod tests {
         assert_eq!(calls.get(), 3);
         let p = load(&dir.0, "Standard", &|| 2 * FRESH_MS, &online).unwrap();
         assert_eq!((p.table.fetched_at, p.refresh_error), (2 * FRESH_MS, None));
+    }
+
+    #[test]
+    fn a_try_that_never_got_out_is_followed_by_another_at_once() {
+        let dir = TestDir::new("never-out");
+        load(&dir.0, "Standard", &|| 0, &online).unwrap();
+        let lost = |_: &str, _: Query| Err(OFFLINE.to_string());
+        let p = load(&dir.0, "Standard", &|| FRESH_MS, &lost).unwrap();
+        assert_eq!(p.table.fetched_at, 0);
+        assert!(!p.refresh_error.unwrap().contains("10 minutes"));
+        let p = load(&dir.0, "Standard", &|| FRESH_MS + 2, &online).unwrap();
+        assert_eq!((p.table.fetched_at, p.refresh_error), (FRESH_MS + 2, None));
+
+        assert!(leagues(&dir.0, &|| 0, &lost).is_err());
+        assert!(leagues(&dir.0, &|| 1, &online).is_ok());
+    }
+
+    #[test]
+    fn once_poe_ninja_was_asked_the_next_try_still_waits() {
+        let dir = TestDir::new("was-asked");
+        let failing = |_: &str, _: Query| Err("server error".to_string());
+        // The network goes away after poe.ninja has already answered once.
+        let halfway = |path: &str, query: Query| match query {
+            [_, ("type", "Currency")] => online(path, query),
+            _ => Err(OFFLINE.to_string()),
+        };
+        let never = |_: &str, _: Query| panic!("asked too soon");
+        for (league, fetch) in [("A", &failing as Fetch), ("B", &halfway)] {
+            assert!(load(&dir.0, league, &|| 0, fetch).is_err());
+            let e = load(&dir.0, league, &|| 1, &never).unwrap_err();
+            assert!(e.contains("10 minutes"));
+        }
+    }
+
+    #[test]
+    fn only_errors_from_before_poe_ninja_count_as_offline() {
+        use std::io::{Error, ErrorKind};
+        let offline = |e: Error| says(ureq::Error::Io(e)) == OFFLINE;
+        // Windows: no such host, try again, no recovery, no data.
+        for code in 11001..=11004 {
+            assert!(offline(Error::from_raw_os_error(code)));
+        }
+        assert!(offline(ErrorKind::NetworkUnreachable.into()));
+        assert_eq!(says(ureq::Error::HostNotFound), OFFLINE);
+        assert_eq!(says(ureq::Error::Timeout(ureq::Timeout::Resolve)), OFFLINE);
+        assert_ne!(says(ureq::Error::Timeout(ureq::Timeout::Global)), OFFLINE);
+        for kind in [
+            ErrorKind::ConnectionRefused,
+            ErrorKind::ConnectionReset,
+            ErrorKind::TimedOut,
+        ] {
+            assert!(!offline(kind.into()));
+        }
+        for status in [403, 429, 500] {
+            assert_ne!(says(ureq::Error::StatusCode(status)), OFFLINE);
+        }
+    }
+
+    #[test]
+    fn saved_prices_are_there_while_new_ones_are_still_coming() {
+        let dir = TestDir::new("saved");
+        assert_eq!(saved(&dir.0, "Standard").unwrap(), None);
+        load(&dir.0, "Standard", &|| 0, &online).unwrap();
+        let during = |path: &str, query: Query| {
+            // In the middle of a refresh, on another thread as in the app.
+            let (send, got) = std::sync::mpsc::channel();
+            let folder = dir.0.clone();
+            std::thread::spawn(move || send.send(saved(&folder, "Standard")).unwrap());
+            let old = got.recv_timeout(std::time::Duration::from_secs(5));
+            assert_eq!(old.unwrap().unwrap().unwrap().table.fetched_at, 0);
+            online(path, query)
+        };
+        let p = load(&dir.0, "Standard", &|| FRESH_MS, &during).unwrap();
+        assert_eq!(p.table.fetched_at, FRESH_MS);
     }
 
     #[test]

@@ -111,6 +111,35 @@ test('a reading made with the key shows by itself, and a failed one keeps the st
   expect(await total('336 divine')).toBeTruthy()
 })
 
+test('a reading shows at once with the saved prices, and new prices follow', async () => {
+  let come = (_: unknown) => {}
+  let started = false
+  core(null, {
+    view: (args) => {
+      if ((args as { saved: boolean }).saved) return divines(5)
+      if (!started) {
+        started = true
+        return divines(3)
+      }
+      return new Promise((done) => { come = done })
+    },
+  })
+  render(<App />)
+  expect(await total('3 divine')).toBeTruthy()
+  await act(() => emit('stash-read', 'Standard'))
+  expect(await total('5 divine')).toBeTruthy()
+  await act(async () => come(divines(6)))
+  expect(await total('6 divine')).toBeTruthy()
+})
+
+test('a reading in a league with no saved prices waits for them', async () => {
+  core(null, { view: (args) => ((args as { saved: boolean }).saved ? null : divines(4)), leagues: () => [] })
+  render(<App />)
+  await screen.findByText(/no leagues right now/)
+  await act(() => emit('stash-read', 'Standard'))
+  expect(await total('4 divine')).toBeTruthy()
+})
+
 test('an unsure count is asked for and saved', async () => {
   let held = divines(3, [{ name: 'Chaos Orb', tab: 'Currency', why: 'shortened' }])
   let saved: unknown
@@ -321,6 +350,7 @@ test('shows what was gained, its items on a click, and since another reading whe
   })
   core(null, {
     view: (args) => {
+      if ((args as { saved: boolean }).saved) return null
       const { since } = args as { since: number | null }
       asked.push(since)
       return { ...divines(3), readings: [2000, 1000], gain: since === 1000 ? gain(1000, 9) : gain(2000, 5) }
@@ -452,7 +482,7 @@ test('the league picked is there again at the next start, unless it is over', as
 test('an older answer for the same league does not replace a newer one', async () => {
   const slow = later<unknown>()
   const answers: unknown[] = [divines(1), slow.answer, divines(3)]
-  core(null, { view: () => answers.shift() })
+  core(null, { view: (args) => ((args as { saved: boolean }).saved ? null : answers.shift()) })
   render(<App />)
   await total('1 divine')
   await act(() => emit('stash-read', 'Standard'))
