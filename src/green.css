@@ -1,0 +1,97 @@
+/* The green look: app.css with other colors, raised parts and the most valuable items larger. */
+@font-face { font-family: 'Hanken Grotesk'; src: url(./fonts/hanken-grotesk.ttf); font-weight: 100 900; }
+
+:root[data-look="green"] {
+  --lit: inset 0 1px #ffffff1f;
+  font: 14px 'Hanken Grotesk', system-ui, sans-serif;
+  background: #0e1312;
+  color: #e4e6e0;
+  * { scrollbar-color: #4a5650 transparent; }
+  .quiet, .age, .unread, .switch button, .plain, .fold button, footer, .total small { color: #a3aba3; }
+  .switch :is(button:hover, [aria-pressed="true"]), .fold button:hover { color: #fff; }
+  .down { color: #e0a08e; }
+
+  header { position: relative; z-index: 3; gap: 14px; padding: 10px 20px; background: #27372e; border: 0; box-shadow: 0 1px #000, 0 4px 12px #000a, var(--lit); }
+  button, select { background: #33473c; border-color: transparent; border-radius: 7px; box-shadow: 0 1px 3px #0009, var(--lit); }
+  button:hover:enabled, select:hover { background: #3d5447; border-color: transparent; }
+  option { background: #1a2621; }
+  .plain, .about button, .fold button { &, &:hover:enabled { background: none; box-shadow: none; } }
+  kbd { margin-right: 4px; padding: 2px 7px; background: #1a2621; border: 0; border-radius: 5px; box-shadow: 0 2px #0008, var(--lit); font-weight: 650; }
+  .switch { gap: 2px; padding: 3px; background: #131c18; border: 0; border-radius: 8px; box-shadow: inset 0 2px 5px #0009, 0 1px #ffffff14; }
+  .switch button { border-radius: 6px; &, &:hover:enabled { background: none; box-shadow: none; } }
+  .switch button[aria-pressed="true"] { background: #3a5145; box-shadow: 0 1px 3px #000a, var(--lit); }
+  .update, main > .problem { background: #1a2621; border-color: #0008; }
+  footer { position: relative; z-index: 2; padding: 6px 20px 8px; background: #0e1312; border: 0; }
+
+  .side { position: relative; z-index: 2; width: 276px; padding: 14px 12px 8px 10px; background: #1a2621; border: 0; box-shadow: 4px 0 14px #000a, inset -1px 0 #ffffff14; }
+  .side .total { gap: 10px; margin: 0 10px; font-size: 42px; font-weight: 560; letter-spacing: -.03em; line-height: 1; color: #f4f5f0; }
+  .total small { font-size: 12.5px; letter-spacing: 0; line-height: 1.35; }
+  .total .icon { width: 34px; height: 34px; filter: drop-shadow(0 2px 2px #0009); }
+  .chart { margin: 12px 10px 8px; }
+  .chart figcaption { padding: 4px 0 0; }
+  .chart .line { stroke: #d5e4cf; }
+  .chart .wash { fill: #b9cdb4; }
+  .won { display: inline; .line { stroke: #a8d29a; } .wash { fill: #a8d29a; opacity: .22; } }
+  .tabs > button { margin-bottom: 2px; padding: 2px 10px; background: #22312a; box-shadow: 0 1px 2px #0007, inset 0 1px #ffffff12; }
+  .tabs > button:hover { background: #2c3e35; }
+  .tabs > button[aria-pressed="true"] { background: #0b100e; box-shadow: inset 0 2px 5px #000, 0 1px #ffffff1c, inset 0 0 0 1px #56675d; }
+  .tabs .number { font-weight: 560; color: #fff; }
+  .tabs .age + .number { min-width: 0; }
+  .tabs button .age, .bar { display: none; }
+  .gained .number { font-size: 18px; font-weight: 620; color: #a8d29a; }
+  .gained select, .unsure select, .unsure input { background: #131c18; border: 0; border-radius: 6px; box-shadow: inset 0 1px 4px #0009, 0 1px #ffffff14; color: inherit; }
+  .gained select { padding: 3px 7px; color: #e4e6e0; }
+  .side .mark { padding: 6px 10px 0; }
+  .mark img { width: 42px; height: 42px; }
+
+  .pane { background: #18221e; }
+  .pane.both { grid-template-columns: minmax(0, 1.4fr) minmax(388px, 1fr); }
+  .tab-view { background: #131c18; }
+  .pane h2 { padding: 13px 22px 10px; font-size: 15px; b { font-size: 20px; } }
+  .stash { margin: 0 20px 16px 22px; }
+  .slot { border-radius: 7px; }
+  .held { background: #2a3b33; box-shadow: 0 1px 2px #0007; }
+  .held.hot { background: #3d5447; box-shadow: 0 0 0 2px #b9cdb4; }
+  .unsure.slot { background: #2a3b33; }
+  .empty.slot:not([title]) { background: #ffffff06; box-shadow: none; }
+  .slot b { color: #d3dbd5; }
+  .slot.rich b { color: #fff; }
+  .slot .count { color: #cdd5d0; text-shadow: 0 0 2px #2a3b33, 0 0 3px #2a3b33, 0 0 4px #2a3b33; }
+  .tip { background: #2c3e35; border: 0; border-radius: 9px; box-shadow: 0 5px 16px #000c, var(--lit); }
+
+  .list { --grow: 1; padding: 4px 14px 0 12px; }
+  .both .list { --grow: .5; padding: 4px 8px 0 10px; border: 0; box-shadow: -4px 0 14px #000a, inset 1px 0 #ffffff14; }
+  th, td { height: auto; padding: 3px 7px; border: 0; }
+  th { padding: 10px 7px 7px; background: #18221e; }
+  td:first-child { border-radius: 8px 0 0 8px; }
+  td:last-child { border-radius: 0 8px 8px 0; }
+  tr:hover td { background: #22312a; }
+  .hot td { background: #2c3e35; }
+  td.worth { font-size: calc(15px + var(--much) * 4.6px * var(--grow)); font-weight: 640; &.down { color: #e0a08e; } }
+  td.count { font-size: 13px; font-weight: 400; color: #a3aba3; }
+  .name { gap: 13px; font-weight: 400; font-size: calc(14px + var(--much, 0) * 1.3px * var(--grow)); }
+  .name .icon { width: calc(26px + var(--much, 0) * 10px * var(--grow)); height: calc(26px + var(--much, 0) * 10px * var(--grow)); filter: drop-shadow(0 2px 2px #000b); }
+  .fold td { padding-top: 8px; }
+
+  dialog { background: #1a2621; border: 0; border-radius: 12px; box-shadow: 0 12px 40px #000c, var(--lit); }
+  .settings section + section { border-color: #ffffff14; }
+  .looks button { background: #22312a; border-radius: 9px; }
+  .looks button[aria-pressed="true"] { box-shadow: 0 0 0 2px #b9cdb4; }
+
+  @media (max-width: 1100px) { .both .list { box-shadow: 0 -4px 14px #000a, inset 0 1px #ffffff14; } .pane.both { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { header { gap: 9px; padding: 9px 14px; } }
+  @media (max-width: 860px) { .side { width: 230px; } .side .total { font-size: 32px; } }
+  @media (max-width: 699px) {
+    header { gap: 6px; padding: 9px 12px; }
+    header :is(button, select) { padding-left: 7px; padding-right: 7px; }
+    .body, .pane, th { background: #131c18; }
+    .side { width: auto; padding: 12px 14px; background: none; box-shadow: none; }
+    .side .total { margin: 0 0 4px; font-size: 42px; }
+    .chart { margin: 8px 0; }
+    .side .tabs > button { margin: 0; padding: 5px 8px; font-size: 13px; background: #1f2c26; border: 0; }
+    .side .tabs > button[aria-pressed="true"] { background: #0b100e; }
+    .gained .number { font-size: 13px; }
+    .list { --grow: .35; }
+    .stash { margin: 0 14px; }
+  }
+}

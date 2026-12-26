@@ -1,23 +1,33 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { checkUpdate, fillCount, installUpdate, leagues, onReading, openRepo, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Chart } from './Chart.tsx'
 import { age, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
-import { zoomKeys } from './zoom.ts'
+import { useGlide, useKept, useNarrow, useNow } from './screen.ts'
+import { LOOKS, Settings } from './Settings.tsx'
+import { Stash } from './Stash.tsx'
+import { useZoom } from './zoom.ts'
 
 const WHY = { covered: 'covered', shortened: 'shortened', unreadable: 'not readable' }
 
 /** Items worth less than this, in the table's currency, are folded into one line. */
 const LITTLE = 0.1
 
+const VIEWS = ['both', 'list', 'stash'] as const
+const VIEW_NAMES = { both: 'Side by side', list: 'List', stash: 'Stash tab' }
+
 function Name({ name, children }: { name: string; children?: ReactNode }) {
-  return <span className="name"><Icon name={name} /><span>{name}</span>{children}</span>
+  return <span className="name"><Icon name={name} glides /><span>{name}</span>{children}</span>
 }
 
 const NONE = 'None of these'
 
 /** Asks which item it is, how many there are, or both. An answer that leaves nothing open is saved at once. */
-function UnsureRow({ unsure, save }: { unsure: Unsure; save: (name: string, count: number) => void }) {
+function UnsureRow({ unsure, worthFirst, save }: {
+  unsure: Unsure
+  worthFirst: boolean
+  save: (name: string, count: number) => void
+}) {
   const { choices, count } = unsure
   const [name, setName] = useState(choices ? '' : unsure.name)
   const [text, setText] = useState('')
@@ -26,6 +36,7 @@ function UnsureRow({ unsure, save }: { unsure: Unsure; save: (name: string, coun
     if (chosen === NONE) save(unsure.name, 0)
     else if (chosen && count !== undefined) save(chosen, count)
   }
+  const why = <td key="why" className="number why">{unsure.why ? WHY[unsure.why] : 'looks alike'}</td>
   return (
     <tr className="unsure">
       <td>
@@ -41,6 +52,7 @@ function UnsureRow({ unsure, save }: { unsure: Unsure; save: (name: string, coun
           <Name name={unsure.name} />
         )}
       </td>
+      {worthFirst && why}
       <td className="number">
         {count ?? (
           <form
@@ -62,7 +74,8 @@ function UnsureRow({ unsure, save }: { unsure: Unsure; save: (name: string, coun
           </form>
         )}
       </td>
-      <td colSpan={2} className="number">{unsure.why ? WHY[unsure.why] : 'looks alike'}</td>
+      {!worthFirst && why}
+      <td className="each" />
       <td className="week" />
       <td className="tab">{unsure.tab}</td>
     </tr>
@@ -71,18 +84,13 @@ function UnsureRow({ unsure, save }: { unsure: Unsure; save: (name: string, coun
 
 /** Each stash tab's part of the value and how long ago it was read, then the tabs not read yet. Clicking one that was
  * read shows only its items. */
-function Tabs({ worth, unread, only, pick }: {
+function Tabs({ worth, now, unread, only, pick }: {
   worth: Valuation
+  now: number
   unread: string[]
   only: string | null
   pick: (tab: string) => void
 }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(timer)
-  }, [worth])
   const most = Math.max(...worth.tabs.map((t) => t.value), 0)
   return (
     <nav className="tabs">
@@ -133,42 +141,70 @@ function Gained({ gain, readings, on, show, since }: {
   )
 }
 
+type Listed = {
+  /** Whether the value comes before the count. */
+  worthFirst: boolean
+  /** The id of the item pointed at, here or in the stash tab. */
+  hot: string
+  point: (id: string) => void
+}
+
 /** With `gained`, the count and the value are what came in or went out. */
-function ItemRow({ row: { item, value, change, thin }, gained }: { row: Row; gained: boolean }) {
+function ItemRow({ row: { item, value, change, thin }, gained, worthFirst, hot, point }: {
+  row: Row
+  gained: boolean
+} & Listed) {
+  const worth = (
+    <td key="worth" className={value === null ? 'number quiet' : value < 0 ? 'number worth down' : 'number worth'}>
+      {value === null ? 'no price' : gained ? signed(value) : amount(value)}
+    </td>
+  )
+  const down = (change ?? 0) < 0 ? ' down' : ''
   return (
-    <tr>
+    <tr
+      className={hot === item.id ? 'hot' : ''}
+      style={{ '--much': Math.min(5.8, Math.abs(value ?? 0) ** 0.3) }}
+      onPointerEnter={() => point(item.id)}
+      onPointerLeave={() => point('')}
+    >
       <td>
         <Name name={item.name}>
           {thin && <span className="thin" title="More than a tenth of all the trade poe.ninja saw">thin</span>}
         </Name>
       </td>
-      <td className="number">{gained ? signed(item.stack, whole) : whole(item.stack)}</td>
-      <td className={value === null ? 'number quiet' : 'number worth'}>
-        {value === null ? 'no price' : gained ? signed(value) : amount(value)}
-      </td>
-      <td className="number quiet">{value !== null && item.stack !== 0 && amount(value / item.stack)}</td>
-      <td className="number quiet week">{change !== null && change !== undefined && `${signed(change, whole)}%`}</td>
+      {worthFirst && worth}
+      <td className="number count">{gained ? signed(item.stack, whole) : whole(item.stack)}</td>
+      {!worthFirst && worth}
+      <td className="number quiet each">{value !== null && item.stack !== 0 && amount(value / item.stack)}</td>
+      <td className={`number quiet week${down}`}>{change !== null && change !== undefined && `${signed(change, whole)}%`}</td>
       <td className="tab quiet">{item.tab}</td>
     </tr>
   )
 }
 
 /** The items, highest value first; those worth little are behind one line, unless there is nothing else. */
-function Items({ rows, unit, gained = false, children }: { rows: Row[]; unit: string; gained?: boolean; children?: ReactNode }) {
+function Items({ rows, unit, gained = false, children, ...listed }: {
+  rows: Row[]
+  unit: string
+  gained?: boolean
+  children?: ReactNode
+} & Listed) {
   const [open, setOpen] = useState(false)
   const isLittle = (r: Row) => r.value !== null && Math.abs(r.value) < LITTLE
   const little = rows.some((r) => r.value !== null && !isLittle(r)) ? rows.filter(isLittle) : []
   const main = little.length ? rows.filter((r) => !isLittle(r)) : rows
-  const show = (some: Row[]) => some.map((r) => <ItemRow key={r.item.id} row={r} gained={gained} />)
+  const show = (some: Row[]) => some.map((r) => <ItemRow key={r.item.id} row={r} gained={gained} {...listed} />)
+  const worth = <th key="worth" className="number">{unit[0]?.toUpperCase() + unit.slice(1)}</th>
   return (
     <div className="list">
       <table>
         <thead>
           <tr>
             <th>Item</th>
+            {listed.worthFirst && worth}
             <th className="number">Count</th>
-            <th className="number">{unit[0]?.toUpperCase() + unit.slice(1)}</th>
-            <th className="number">Each</th>
+            {!listed.worthFirst && worth}
+            <th className="number each">Each</th>
             <th className="number week" title="The price's change over 7 days">7 days</th>
             <th className="tab">{!gained && 'Tab'}</th>
           </tr>
@@ -229,11 +265,7 @@ function Update({ look }: { look: number }) {
   )
 }
 
-function Footer() {
-  const [running, setRunning] = useState('')
-  useEffect(() => {
-    void version().then(setRunning)
-  }, [])
+function Footer({ running }: { running: string }) {
   return (
     <footer>
       <span>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</span>
@@ -252,9 +284,17 @@ export function App() {
   const [problem, setProblem] = useState('')
   const [key, setKey] = useState('')
   const [keyProblem, setKeyProblem] = useState('')
-  const [only, setOnly] = useState('')
+  const [only, setOnly] = useState('Currency')
   const [gained, setGained] = useState(false)
-  const [look, setLook] = useState(0)
+  const [looked, setLooked] = useState(0)
+  const [running, setRunning] = useState('')
+  const [settings, setSettings] = useState(false)
+  const [hot, setHot] = useState('')
+  const [look, setLook] = useKept('look', LOOKS)
+  const [chosen, setChosen] = useKept('view', VIEWS)
+  const [size, resize] = useZoom()
+  const narrow = useNarrow()
+  const glide = useGlide()
   const wanted = useRef('')
   const asked = useRef(0)
   /** The reading the player chose to count the gain from. */
@@ -291,7 +331,7 @@ export function App() {
   }
 
   function refresh() {
-    setLook(look + 1)
+    setLooked(looked + 1)
     if (!list.length) void start()
     if (league) void show(league)
   }
@@ -310,7 +350,14 @@ export function App() {
     return onReading((id) => void show(id), setProblem)
   }, [])
 
-  useEffect(zoomKeys, [])
+  useEffect(() => {
+    void version().then(setRunning)
+  }, [])
+
+  // Before the first drawing, so the other look never shows.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.look = look
+  }, [look])
 
   useEffect(() => {
     void start()
@@ -318,6 +365,7 @@ export function App() {
 
   const table = shown?.prices.table
   const worth = shown?.valuation
+  const now = useNow(worth)
   // The tab picked may be gone after a league change.
   const picked = worth?.tabs.some((t) => t.name === only) ? only : ''
   const rows = worth?.rows.filter((r) => !picked || r.item.tab === picked) ?? []
@@ -329,12 +377,46 @@ export function App() {
   const gain = shown?.gain
   const gains = gain?.rows.map(({ name, count, ...r }) => ({ ...r, item: { id: name, name, tab: '', stack: count } })) ?? []
   const unpriced = worth?.rows.filter((r) => r.value === null).length ?? 0
+  const green = look === 'green'
+  // All items and what was gained are no stash tab, so they only have the list.
+  const places = gain && gained ? undefined : shown?.layouts[picked]
+  const mode = narrow && chosen === 'both' ? 'list' : chosen
+  const seen = places ? mode : 'list'
+  const open = worth?.tabs.find((t) => t.name === picked)
+
+  function pick(tab: string) {
+    glide()
+    setHot('')
+    setGained(false)
+    setOnly(tab)
+  }
+
+  function turn(to: (typeof VIEWS)[number]) {
+    glide()
+    setHot('')
+    setChosen(to)
+    if (to !== 'list' && !places && worth?.tabs[0]) pick(worth.tabs[0].name)
+  }
+
+  const listed = { worthFirst: green, hot, point: setHot }
+  const heading = places && open && (
+    <h2>
+      {open.name} <b>{amount(open.value)}</b> <span className="quiet">read {age(open.at, now)}{age(open.at, now) !== 'now' && ' ago'}</span>
+    </h2>
+  )
   const options = league && !list.some((l) => l.id === league) ? [...list, { id: league, name: league }] : list
   return (
     <main>
       <header>
-        {key && <span title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
-        <span className="quiet">
+        {key && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
+        {worth && (
+          <span className="switch">
+            {VIEWS.filter((v) => !narrow || v !== 'both').map((v) => (
+              <button key={v} aria-pressed={mode === v} onClick={() => turn(v)}>{VIEW_NAMES[v]}</button>
+            ))}
+          </span>
+        )}
+        <span className="quiet news">
           {shown?.prices.refreshError && <span className="problem">could not refresh: {shown.prices.refreshError}</span>}
           {Object.entries(table?.old ?? {}).map(([list, at]) => (
             <span key={list} className="problem">
@@ -349,13 +431,21 @@ export function App() {
           ))}
         </select>
         <button title="Refresh prices" onClick={refresh}>Refresh</button>
+        <button className="gear" aria-label="Settings" title="Settings" onClick={() => setSettings(true)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+            <circle cx="16" cy="7" r="3" />
+            <circle cx="8" cy="17" r="3" />
+          </svg>
+        </button>
       </header>
-      <Update look={look} />
+      <Update look={looked} />
       {keyProblem && <p className="problem">{keyProblem}</p>}
       {problem && <p role="alert" className="problem">{problem}</p>}
       <div className="body">
         {table && !worth && (
           <div className="empty">
+            <img src="/logo.webp" alt="" />
             <h1>No stash read for this league yet</h1>
             <ol>
               <li>Open your stash in Path of Exile 2</li>
@@ -377,13 +467,16 @@ export function App() {
                   {exalted && <><br />{Math.round(worth.total * exalted).toLocaleString('en-US')} ex</>}
                 </small>
               </p>
-              {shown.history.length > 1 && <Chart points={shown.history} unit={table.primary} />}
+              {shown.history.length > 1 && <Chart points={shown.history} unit={table.primary} since={gain?.since} />}
               {gain && (
                 <Gained
                   gain={gain}
                   readings={shown.readings}
                   on={gained}
-                  show={() => setGained(!gained)}
+                  show={() => {
+                    glide()
+                    setGained(!gained)
+                  }}
                   since={(reading) => {
                     since.current = reading
                     void show(league)
@@ -392,12 +485,10 @@ export function App() {
               )}
               <Tabs
                 worth={worth}
+                now={now}
                 unread={unread}
                 only={gain && gained ? null : picked}
-                pick={(tab) => {
-                  setGained(false)
-                  setOnly(tab)
-                }}
+                pick={pick}
               />
               {worth.unsure.length > 0 && (
                 <p className="problem">
@@ -417,20 +508,48 @@ export function App() {
               {unknown > 0 && (
                 <p className="quiet">{unknown} {unknown === 1 ? 'item' : 'items'} in free slots not recognised</p>
               )}
+              <p className="mark">
+                <img src="/logo.webp" alt="" />
+                <span className="quiet">PoE Local Stash<br />{running && `v${running}`}</span>
+              </p>
             </aside>
-            {gain && gained ? <Items key="gained" rows={gains} unit={table.primary} gained /> : <Items key={`tab ${picked}`} rows={rows} unit={table.primary}>
-              {unsure.map((u) => (
-                <UnsureRow
-                  key={`${worth.takenAt} ${u.tab} ${u.slot} ${u.name}`}
-                  unsure={u}
-                  save={(name, count) => void fill(worth.takenAt, { tab: u.tab, slot: u.slot, name, count })}
-                />
+            <div className={seen === 'both' ? 'pane both' : 'pane'}>
+              {seen !== 'list' && places && (
+                <section className="tab-view">
+                  {heading}
+                  <Stash places={places} rows={rows} unsure={unsure} unit={table.primary} hot={hot} point={setHot} />
+                </section>
+              )}
+              {seen === 'list' && heading}
+              {seen !== 'stash' && (gain && gained ? (
+                <Items key="gained" rows={gains} unit={table.primary} gained {...listed} />
+              ) : (
+                <Items key={`tab ${picked}`} rows={rows} unit={table.primary} {...listed}>
+                  {unsure.map((u) => (
+                    <UnsureRow
+                      key={`${worth.takenAt} ${u.tab} ${u.slot} ${u.name}`}
+                      unsure={u}
+                      worthFirst={green}
+                      save={(name, count) => void fill(worth.takenAt, { tab: u.tab, slot: u.slot, name, count })}
+                    />
+                  ))}
+                </Items>
               ))}
-            </Items>}
+            </div>
           </>
         )}
       </div>
-      <Footer />
+      <Footer running={running} />
+      {settings && (
+        <Settings
+          look={look}
+          setLook={setLook}
+          size={size}
+          resize={resize}
+          version={running}
+          close={() => setSettings(false)}
+        />
+      )}
     </main>
   )
 }

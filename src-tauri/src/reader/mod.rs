@@ -18,7 +18,7 @@ pub use art::Found;
 use art::Size;
 use digits::Text;
 use pages::Slot;
-pub use pages::{Page, PAGES};
+pub use pages::{Page, Place, PAGES};
 
 /// The slot map and the art were measured at this window height.
 const HEIGHT: usize = 1440;
@@ -82,7 +82,8 @@ pub struct Held {
 pub struct Reads {
     pub page: &'static str,
     pub fixed: Vec<Reading>,
-    pub free: Vec<Held>,
+    /// The centre slot, if the page has one, then the others; `None` is an empty one.
+    pub free: Vec<Option<Held>>,
 }
 
 /// From a slot's corner to the foot of its count's line.
@@ -447,8 +448,8 @@ pub fn read(frame: &Frame) -> Result<Reads, String> {
         name: slot.name,
         count: view.count(slot),
     });
-    let centre = page.centre.iter().filter_map(|s| view.free(s, true));
-    let free = page.free.iter().filter_map(|s| view.free(s, false));
+    let centre = page.centre.iter().map(|s| view.free(s, true));
+    let free = page.free.iter().map(|s| view.free(s, false));
     Ok(Reads {
         page: page.name,
         fixed: fixed.collect(),

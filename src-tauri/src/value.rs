@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::prices::PriceTable;
+use crate::reader::PAGES;
 use crate::stash::{Item, PageRead, Snapshot, Unsure};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -67,6 +68,12 @@ fn thin(name: &str, value: f64, prices: &PriceTable) -> bool {
     traded.is_some_and(|traded| value.abs() > traded * MUCH_OF_TRADE)
 }
 
+/// How many slots were looked at. Builds before 1.3.0 left the empty free slots out of their number.
+fn looked_at(page: &PageRead) -> usize {
+    let known = PAGES.iter().find(|p| p.name == page.tab);
+    known.map_or(page.slots, |p| p.with_empty_free(page.slots))
+}
+
 /// The pages both stashes have, read by builds that read the same slots of them. Pages noted without their number of
 /// slots, by older builds, are left out: slots added since would look like a gain.
 fn shared<'a>(old: &'a Snapshot, new: &'a Snapshot) -> impl Iterator<Item = &'a str> {
@@ -75,7 +82,7 @@ fn shared<'a>(old: &'a Snapshot, new: &'a Snapshot) -> impl Iterator<Item = &'a 
             && old
                 .pages
                 .iter()
-                .any(|o| o.tab == n.tab && o.slots == n.slots)
+                .any(|o| o.tab == n.tab && looked_at(o) == looked_at(n))
     };
     new.pages.iter().filter(same).map(|p| p.tab.as_str())
 }
@@ -179,7 +186,7 @@ fn tabs(snapshot: &Snapshot, rows: &[Row]) -> Vec<Tab> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reader::{Count, Reading, Reads, Why};
+    use crate::reader::{Count, Found, Held, Reading, Reads, Why};
     use crate::stash::with_page;
 
     fn prices() -> PriceTable {
@@ -317,6 +324,39 @@ mod tests {
         let mut older = new.clone();
         older.pages[0].slots = 0;
         assert!(!comparable(&older, &older));
+    }
+
+    fn read_free(free: Vec<Option<Held>>) -> Snapshot {
+        let reads = Reads {
+            page: "Currency",
+            fixed: vec![],
+            free,
+        };
+        with_page(None, "Standard", 1, &reads)
+    }
+
+    #[test]
+    fn an_item_put_into_an_empty_free_slot_is_a_gain() {
+        let held = Held {
+            found: Found::Item("Omen of Light"),
+            count: Exact(2),
+        };
+        let old = read_free(vec![None, None]);
+        let new = read_free(vec![None, Some(held)]);
+        assert_eq!(gained(&old, &new), [("Omen of Light".into(), 2, 8.0)]);
+    }
+
+    /// Builds before 1.3.0 left the empty free slots out of the number.
+    #[test]
+    fn a_reading_that_did_not_count_the_empty_free_slots_is_still_compared() {
+        let mut old = read(None, "Currency", &[("Divine Orb", Exact(5))]);
+        let mut new = read(None, "Currency", &[("Divine Orb", Exact(7))]);
+        let page = &crate::reader::PAGES[0];
+        new.pages[0].slots = page.places().count();
+        old.pages[0].slots = new.pages[0].slots - 3;
+        assert_eq!(gained(&old, &new), [("Divine Orb".into(), 2, 2.0)]);
+        old.pages[0].slots = 20;
+        assert!(!comparable(&old, &new));
     }
 
     #[test]

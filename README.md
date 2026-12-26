@@ -28,15 +28,16 @@ Press F9 with this open:
 
 and you get this:
 
-<img src="img/currency.png" alt="The same tab in the app, priced and sorted by value" width="830"/>
+<img src="img/currency.png" alt="The same tab in the app, with what each stack is worth, beside a list sorted by value" width="830"/>
 
-You see what each stack is worth, what one of them costs, and how the price moved over the last 7 days. Prices come from
+Your tab looks like it does in the game, with what each stack is worth. Beside it is the list, the most valuable first. Show
+only the list and you also see what one of each costs and how the price moved over the last 7 days. Prices come from
 poe.ninja.
 
 ### One total for all your tabs
 
 Read your other tabs the same way and they add up. You can see which tabs hold your wealth, how it changes over time, and
-how long ago you read each tab. Click a tab to see only its items.
+how long ago you read each tab. Click a tab to open it.
 
 <img src="img/tabs.png" alt="The total, a chart of it over time, and the value of each tab" width="234"/>
 
@@ -46,6 +47,12 @@ Read your tabs before you play and again after. *Gained* lists every item you pi
 at today's prices, so you see your own loot and spending, not the market moving.
 
 <img src="img/gained.png" alt="A good farming day: 37.6 divine gained since the evening before, item by item" width="830"/>
+
+### Two looks
+
+Pick the dark or the green one in *Settings*, the last button at the top.
+
+<img src="img/green.png" alt="The green look" width="830"/>
 
 ### It asks when it isn't sure
 
@@ -74,7 +81,7 @@ change anything in the game, and it never asks for your account. GGG's
 **What does *thin* mean?** Your stack is worth more than a tenth of all the trade poe.ninja saw in that item, so you may
 not get that price for all of it.
 
-**The text is too small.** Hold Ctrl and press + or -. Ctrl+0 sets it back.
+**The text is too small.** Change the size in *Settings*, or hold Ctrl and press + or -. Ctrl+0 sets it back.
 
 **Something is wrong or missing?** [Tell me here](https://github.com/macrowalk/poe-local-stash/issues). You need a free
 GitHub account for that.

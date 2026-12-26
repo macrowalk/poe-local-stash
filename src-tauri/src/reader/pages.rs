@@ -4,6 +4,8 @@
 //! other pages' names come from comparing each slot's art with poe.ninja's picture of every item it prices; the same
 //! comparison named all 37 Currency slots right.
 
+use serde::Serialize;
+
 pub struct Page {
     pub name: &'static str,
     pub(super) slots: &'static [Slot],
@@ -21,6 +23,40 @@ pub(super) struct Slot {
     pub h: usize,
     /// Whether one of Ritual's small group icons sits on its top left corner.
     pub icon: bool,
+}
+
+/// Where a slot is on the screen, and what it always holds; a free one has no name.
+#[derive(Serialize)]
+pub struct Place {
+    name: &'static str,
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+}
+
+impl Page {
+    /// Every slot: the fixed ones, then the free ones in the order they are read.
+    pub fn places(&self) -> impl Iterator<Item = Place> + '_ {
+        let all = self.slots.iter().chain(&self.centre).chain(self.free);
+        all.map(|s| Place {
+            name: s.name,
+            x: s.x,
+            y: s.y,
+            w: s.w,
+            h: s.h,
+        })
+    }
+
+    /// The page's number of slots when `slots` is that number without some empty free ones, else `slots` itself.
+    pub fn with_empty_free(&self, slots: usize) -> usize {
+        let all = self.places().count();
+        if (self.slots.len()..all).contains(&slots) {
+            all
+        } else {
+            slots
+        }
+    }
 }
 
 const fn slot(name: &'static str, x: usize, y: usize, w: usize, h: usize) -> Slot {

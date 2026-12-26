@@ -139,8 +139,10 @@ impl Picture {
         Frame::new(self.width, self.height, &self.rgb)
     }
 
+    /// What the free slots hold, without the empty ones.
     fn free(&self) -> Vec<Held> {
-        read(&self.frame()).unwrap().free
+        let free = read(&self.frame()).unwrap().free;
+        free.into_iter().flatten().collect()
     }
 
     fn page(&self) -> Result<(&'static str, Vec<Reading>), String> {
@@ -339,11 +341,19 @@ fn a_free_slot_is_known_by_its_art_and_an_unpriced_item_is_not_guessed() {
 }
 
 #[test]
-fn empty_free_slots_are_left_out() {
+fn an_empty_free_slot_keeps_its_place() {
     let (_, png, _) = OTHER_PAGES.iter().find(|p| p.0 == "Delirium").unwrap();
     let mut p = Picture::blank();
     p.paste(png, 0, 150);
-    assert_eq!(p.free(), []);
+    let free = read(&p.frame()).unwrap().free;
+    let page = PAGES.iter().find(|p| p.name == "Delirium").unwrap();
+    assert_eq!(page.slots.len() + free.len(), page.places().count());
+    assert!(free.iter().all(Option::is_none));
+
+    // By eye: the key in the centre, then two rows of seven.
+    let free = read(&Picture::currency().frame()).unwrap().free;
+    let held = free.iter().map(|h| if h.is_some() { 'x' } else { '.' });
+    assert_eq!(held.collect::<String>(), "xx.x...x...xxxx");
 }
 
 /// Every held fixed slot is a free slot whose item is known.
@@ -692,7 +702,7 @@ fn reads_the_games_own_pages_at_1080() {
         if name == "Currency" {
             // The centre holds a jewel, which poe.ninja does not price. The last three differ only in their tops, which
             // stand partly behind the count.
-            let free = reads.free.iter().map(|h| h.found.clone());
+            let free = reads.free.iter().flatten().map(|h| h.found.clone());
             let truth = [
                 "?",
                 "Auric Gold",
@@ -777,6 +787,7 @@ fn a_page_drawn_at_another_height_reads_the_same() {
                     let likeliest = |r: &Reads| -> Vec<_> {
                         r.free
                             .iter()
+                            .flatten()
                             .map(|h| match &h.found {
                                 Found::Item(name) => Some(*name),
                                 Found::OneOf(names) => Some(names[0]),
@@ -958,6 +969,10 @@ fn any_hdr_brightness_reads_the_same() {
                         }
                     }
                     for (got, truth) in got.free.iter().zip(&truth.free) {
+                        assert_eq!(got.is_some(), truth.is_some(), "{times}");
+                        let (Some(got), Some(truth)) = (got, truth) else {
+                            continue;
+                        };
                         if let (Found::Item(a), Found::Item(b)) = (&got.found, &truth.found) {
                             assert_eq!(a, b, "{times}");
                         }

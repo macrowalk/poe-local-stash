@@ -31,7 +31,7 @@ fn main() {
         match read(&frame) {
             Ok(reads) => {
                 println!("  {}", reads.page);
-                for h in &reads.free {
+                for h in reads.free.iter().flatten() {
                     println!("  free slot: {:?} {:?}", h.found, h.count);
                 }
                 for r in reads.fixed {

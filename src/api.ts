@@ -3,7 +3,9 @@ import { listen } from '@tauri-apps/api/event'
 
 // The shapes src-tauri/src/ sends.
 export type League = { id: string; name: string }
-export type Item = { id: string; name: string; tab: string; stack: number }
+export type Item = { id: string; name: string; tab: string; stack: number; slot?: number }
+/** A slot of a stash tab, in the game's own pixels. One that holds anything has no name. */
+export type Place = { name: string; x: number; y: number; w: number; h: number }
 export type Unsure = {
   name: string
   tab: string
@@ -35,6 +37,8 @@ export type View = {
   gain: Gain | null
   /** The stash tabs the key can read. */
   readable: string[]
+  /** The slots of each of them: the ones for one item, then the free ones, which `slot` counts. */
+  layouts: Record<string, Place[]>
 }
 export type Valuation = {
   takenAt: number

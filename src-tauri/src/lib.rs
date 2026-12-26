@@ -7,6 +7,7 @@ mod stash;
 mod update;
 mod value;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -24,6 +25,8 @@ struct View {
     gain: Option<value::Gain>,
     /// The stash pages the key can read.
     readable: Vec<&'static str>,
+    /// Where each of those pages has its slots.
+    layouts: BTreeMap<&'static str, Vec<reader::Place>>,
 }
 
 /// The league on the screen, which a reading belongs to.
@@ -191,6 +194,10 @@ async fn view(
             readings,
             gain,
             readable: reader::PAGES.iter().map(|p| p.name).collect(),
+            layouts: reader::PAGES
+                .iter()
+                .map(|p| (p.name, p.places().collect()))
+                .collect(),
         })
     })
     .await

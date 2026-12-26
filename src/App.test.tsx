@@ -5,8 +5,13 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 import { amount, whole } from './format.ts'
 
+// jsdom draws nothing, so it leaves these out.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.dispatchEvent(new Event('close')) }
+
 afterEach(async () => {
   cleanup()
+  vi.unstubAllGlobals()
   // Listeners are stopped a moment after the screen goes away.
   await new Promise((done) => setTimeout(done))
   clearMocks()
@@ -39,10 +44,17 @@ function core(view: unknown, more: Answers = {}) {
   Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} } })
 }
 
+const box = { x: 0, y: 0, w: 75, h: 75 }
+const LAYOUTS = {
+  Currency: [{ ...box, name: 'Divine Orb' }, { ...box, name: 'Chaos Orb', x: 80 }, ...[160, 240, 320].map((x) => ({ ...box, name: '', x }))],
+  Ritual: [{ ...box, name: 'Omen of Light' }],
+}
+
 const divines = (stack: number, unsure: unknown[] = []) => ({
   prices,
   history: [],
   readable: ['Currency', 'Ritual'],
+  layouts: LAYOUTS,
   valuation: {
     takenAt: 7,
     total: stack,
@@ -61,6 +73,7 @@ test('shows the total and marks an item with no price', async () => {
     prices,
     history: [],
     readable: [],
+    layouts: {},
     valuation: {
       takenAt: 0,
       total: 3.5,
@@ -79,7 +92,7 @@ test('shows the total and marks an item with no price', async () => {
 })
 
 test('says so when prices are old because a refresh failed', async () => {
-  core({ prices: { ...prices, refreshError: 'no network' }, valuation: null, history: [], readable: [] })
+  core({ prices: { ...prices, refreshError: 'no network' }, valuation: null, history: [], readable: [], layouts: {} })
   render(<App />)
   expect(await screen.findByText(/could not refresh: no network/)).toBeTruthy()
   expect(screen.getByText('No stash read for this league yet')).toBeTruthy()
@@ -148,7 +161,7 @@ test('the chart comes with the second point', async () => {
   core(null, { view: () => ({ ...divines(3), history }) })
   render(<App />)
   await total('3 divine')
-  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.queryByRole('img', { name: /^Value over time/ })).toBeNull()
   history = points
   await act(() => emit('stash-read', 'Standard'))
   expect(await screen.findByRole('img', { name: 'Value over time, now 3 divine' })).toBeTruthy()
@@ -163,6 +176,7 @@ test('items worth little are folded into one line until it is clicked', async ()
   )
   core(view)
   render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
   const fold = await screen.findByRole('button', { name: '2 items under 0.1 divine' })
   expect(screen.queryByText('Omen of Light')).toBeNull()
   fireEvent.click(fold)
@@ -434,4 +448,110 @@ test('each tab shows how long ago it was read, and that goes on by itself', asyn
 test('nothing counted is shown as 0, not -0', () => {
   expect(amount(-0)).toBe('0')
   expect(whole(-0)).toBe('0')
+})
+
+/** What each slot of the stash tab on the screen holds, in the order of the layout. */
+const slots = () => [...document.querySelectorAll('.slot')].map((e) => e.textContent)
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+/** Item, count, value and free slot, as the Rust side sends them. */
+const row = (name: string, stack: number, value: number | null, slot?: number) =>
+  ({ item: { id: `Currency: ${name} ${slot}`, name, tab: 'Currency', stack, slot }, value, change: null, thin: false })
+
+test('the stash tab shows each item in its own slot, with its count and what it is worth', async () => {
+  const view = divines(336, [{ name: 'Chaos Orb', tab: 'Currency', why: 'covered' }])
+  view.valuation.rows = [row('Divine Orb', 336, 336), row('Auric Gold', 1, 2.3, 2), row('Divine Orb', 2, 2, 0)] as never
+  core(view)
+  render(<App />)
+  await total('336 divine')
+  expect(slots()).toEqual(['336336', '?', '22', '', '12.3'])
+})
+
+test('items saved before the slot was noted go into the free slots in order', async () => {
+  const view = divines(336)
+  view.valuation.rows = [row('Divine Orb', 336, 336), row('Auric Gold', 1, 2.3), row('Sanguine Iron', 2, null)] as never
+  core(view)
+  render(<App />)
+  await total('336 divine')
+  expect(slots()).toEqual(['336336', '', '12.3', '2–', ''])
+})
+
+test('the view is side by side, the list or the stash tab, and the choice is kept', async () => {
+  core(divines(3))
+  const first = render(<App />)
+  await total('3 divine')
+  const seen = () => [!!document.querySelector('.stash'), !!screen.queryByRole('table')]
+  expect(seen()).toEqual([true, true])
+  click('List')
+  expect(seen()).toEqual([false, true])
+  click('Stash tab')
+  expect(seen()).toEqual([true, false])
+  first.unmount()
+  render(<App />)
+  await total('3 divine')
+  expect(seen()).toEqual([true, false])
+  // All items have no stash tab of their own; asking for one opens the first.
+  click('All items')
+  expect(seen()).toEqual([false, true])
+  click('Stash tab')
+  expect(seen()).toEqual([true, false])
+})
+
+test('a narrow window shows the list or the stash tab, never both', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  core(divines(3))
+  render(<App />)
+  await total('3 divine')
+  expect(screen.queryByRole('button', { name: 'Side by side' })).toBeNull()
+  expect(document.querySelector('.stash')).toBeNull()
+  click('Stash tab')
+  expect(slots()[0]).toBe('33')
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('pointing at a slot marks its item in the list, and the other way round', async () => {
+  core(divines(3))
+  render(<App />)
+  await total('3 divine')
+  const line = screen.getByRole('table').querySelector('tbody tr')!
+  const slot = document.querySelector('.slot')!
+  fireEvent.pointerEnter(slot)
+  expect(line.className).toBe('hot')
+  expect(document.querySelector('.tip')!.textContent).toMatch(/^Divine Orb/)
+  fireEvent.pointerLeave(slot)
+  expect(line.className).toBe('')
+  fireEvent.pointerEnter(line)
+  expect(slot.className).toMatch(/hot/)
+})
+
+test('the look is picked in Settings and kept', async () => {
+  core(divines(3))
+  const first = render(<App />)
+  await total('3 divine')
+  const look = () => document.documentElement.dataset.look
+  expect(look()).toBe('dark')
+  click('Settings')
+  click('Green')
+  expect(look()).toBe('green')
+  expect(screen.getByRole('button', { name: 'Green' }).getAttribute('aria-pressed')).toBe('true')
+  click('Close')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  first.unmount()
+  render(<App />)
+  await total('3 divine')
+  expect(look()).toBe('green')
+})
+
+test('Settings changes the size, the same one the keys change', async () => {
+  const sizes: unknown[] = []
+  core(divines(3), { 'plugin:webview|set_webview_zoom': (args) => void sizes.push((args as { value: number }).value) })
+  render(<App />)
+  await total('3 divine')
+  fireEvent.keyDown(window, { key: '+', ctrlKey: true })
+  click('Settings')
+  expect(screen.getByText('110%')).toBeTruthy()
+  click('Larger')
+  expect(screen.getByText('120%')).toBeTruthy()
+  click('Smaller')
+  expect(sizes).toEqual([1, 1.1, 1.2, 1.1])
 })

@@ -67,6 +67,9 @@ pub struct Item {
     pub name: String,
     pub tab: String,
     pub stack: u32,
+    /// Which of the page's free slots it is in, if in one. Builds before 1.3.0 did not note it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<usize>,
 }
 
 /// Older builds could also import files; those have another source and are passed over.
@@ -104,6 +107,7 @@ pub fn with_page(before: Option<Snapshot>, league: &str, taken_at: i64, reads: &
         unknown: reads
             .free
             .iter()
+            .flatten()
             .filter(|h| h.found == Found::Unknown)
             .count() as u32,
         slots: reads.fixed.len() + reads.free.len(),
@@ -123,6 +127,7 @@ pub fn with_page(before: Option<Snapshot>, league: &str, taken_at: i64, reads: &
         }
     }
     for (slot, held) in reads.free.iter().enumerate() {
+        let Some(held) = held else { continue };
         let names = match &held.found {
             Found::Unknown => continue,
             Found::Item(name) => vec![*name],
@@ -163,6 +168,7 @@ fn counted(name: &str, tab: &str, slot: Option<usize>, stack: u32) -> Item {
         name: name.into(),
         tab: tab.into(),
         stack,
+        slot,
     }
 }
 
@@ -205,7 +211,7 @@ mod tests {
         serde_json::from_str(&serde_json::to_string(s).unwrap()).unwrap()
     }
 
-    fn page(page: &'static str, fixed: &[(&'static str, Count)], free: &[Held]) -> Reads {
+    fn page(page: &'static str, fixed: &[(&'static str, Count)], free: &[Option<Held>]) -> Reads {
         let reading = |&(name, count)| Reading { name, count };
         Reads {
             page,
@@ -249,9 +255,11 @@ mod tests {
 
     #[test]
     fn free_slots_are_added_asked_about_or_counted_as_unknown() {
-        let held = |found, count| Held {
-            found,
-            count: Count::Exact(count),
+        let held = |found, count| {
+            Some(Held {
+                found,
+                count: Count::Exact(count),
+            })
         };
         let free = [
             held(Found::Item("Divine Orb"), 2),
@@ -274,6 +282,8 @@ mod tests {
         fill(&mut s, &answer("Currency", Some(1), "Exalted Orb", 0)).unwrap();
         assert_eq!(s.unsure, []);
         assert_eq!(stacks(&s)[2..], [("Greater Exalted Orb", 6)]);
+        let slots: Vec<_> = s.items.iter().map(|i| i.slot).collect();
+        assert_eq!(slots, [None, Some(0), Some(2)]);
         assert_eq!(saved_and_read(&s), s);
     }
 
