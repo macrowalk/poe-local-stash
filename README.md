@@ -48,11 +48,12 @@ at today's prices, so you see your own loot and spending, not the market moving.
 
 <img src="img/gained.png" alt="A good farming day: 37.6 divine gained since the evening before, item by item" width="830"/>
 
-### Two looks
+### Make it yours
 
-Pick the dark or the green one in *Settings*, the last button at the top.
+Pick a style and a color in *Settings*, the last button at the top. There are three styles, each in dark or green. This is
+*Bold* in green:
 
-<img src="img/green.png" alt="The green look" width="830"/>
+<img src="img/green.png" alt="The bold style in green" width="830"/>
 
 ### It asks when it isn't sure
 

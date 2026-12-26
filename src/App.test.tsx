@@ -524,22 +524,42 @@ test('pointing at a slot marks its item in the list, and the other way round', a
   expect(slot.className).toMatch(/hot/)
 })
 
-test('the look is picked in Settings and kept', async () => {
+test('the style and the color are picked apart from each other in Settings and kept', async () => {
   core(divines(3))
   const first = render(<App />)
   await total('3 divine')
-  const look = () => document.documentElement.dataset.look
-  expect(look()).toBe('dark')
+  const { dataset } = document.documentElement
+  const on = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed') === 'true'
+  expect([dataset.style, dataset.color]).toEqual(['simple', 'dark'])
   click('Settings')
   click('Green')
-  expect(look()).toBe('green')
-  expect(screen.getByRole('button', { name: 'Green' }).getAttribute('aria-pressed')).toBe('true')
+  expect([dataset.style, dataset.color]).toEqual(['simple', 'green'])
+  click('Raised')
+  expect([dataset.style, dataset.color]).toEqual(['raised', 'green'])
+  click('Dark')
+  expect([dataset.style, dataset.color]).toEqual(['raised', 'dark'])
+  expect(['Simple', 'Raised', 'Bold', 'Dark', 'Green'].filter(on)).toEqual(['Raised', 'Dark'])
   click('Close')
   expect(screen.queryByRole('dialog')).toBeNull()
   first.unmount()
   render(<App />)
   await total('3 divine')
-  expect(look()).toBe('green')
+  expect([dataset.style, dataset.color]).toEqual(['raised', 'dark'])
+})
+
+test('the bold style has what a stack is worth before its count, in either color', async () => {
+  core(divines(3))
+  render(<App />)
+  await total('3 divine')
+  const columns = () => screen.getAllByRole('columnheader').slice(0, 3).map((h) => h.textContent)
+  expect(columns()).toEqual(['Item', 'Count', 'Divine'])
+  click('Settings')
+  click('Green')
+  expect(columns()).toEqual(['Item', 'Count', 'Divine'])
+  click('Bold')
+  expect(columns()).toEqual(['Item', 'Divine', 'Count'])
+  click('Dark')
+  expect(columns()).toEqual(['Item', 'Divine', 'Count'])
 })
 
 test('Settings changes the size, the same one the keys change', async () => {

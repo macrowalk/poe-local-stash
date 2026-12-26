@@ -1,42 +1,63 @@
 import { useEffect, useRef } from 'react'
 import { openRepo } from './api.ts'
 
-export const LOOKS = ['dark', 'green'] as const
-export type Look = (typeof LOOKS)[number]
+export const STYLES = ['simple', 'raised', 'bold'] as const
+export type Style = (typeof STYLES)[number]
+export const COLORS = ['dark', 'green'] as const
+export type Color = (typeof COLORS)[number]
 
-const NAMES = { dark: 'Dark', green: 'Green' }
-/** The window behind it all, the top, the side, the list and the line. */
-const COLORS = {
-  dark: ['#14161a', '#14161a', '#1b1e23', '#14161a', '#d28e05'],
-  green: ['#131c18', '#27372e', '#1a2621', '#18221e', '#a8d29a'],
-}
+const NAMES = { simple: 'Simple', raised: 'Raised', bold: 'Bold', dark: 'Dark', green: 'Green' }
 
-/** The screen in small, in a look's own colors. */
-function Preview({ look }: { look: Look }) {
-  const [back, top, side, list, line] = COLORS[look]
+/** The screen in small, in a style and in the color of now. */
+function Preview({ style }: { style: Style }) {
+  const flat = style === 'simple'
+  const round = flat ? 0 : 3
+  const [ground, top, side, slot] = flat ? ['flat', 'flat', 'flat', 'part'] : ['table', 'top', 'part', 'held']
+  const paint = (name: string) => `var(--${name})`
+  /** Where each line of the list is, and how thick: in the bold style the first ones are larger. */
+  const lines = style === 'bold' ? [[21, 9], [37, 6], [50, 5], [62, 4], [73, 4], [84, 4]] : [24, 36, 48, 60, 72, 84].map((y) => [y, 4])
   return (
-    <svg viewBox="0 0 180 100" aria-hidden="true">
-      <path fill={back} d="M0 0h180v100H0z" />
-      <path fill={top} d="M0 0h180v13H0z" />
-      <path fill={side} d="M0 13h42v87H0z" />
-      <path fill={list} d="M124 13h56v87h-56z" />
-      <path fill="none" stroke={line} strokeWidth="2" d="M6 36l10-3 10-2 10-7" />
-      <g fill={side} stroke={line} strokeOpacity=".4" strokeWidth=".6">
-        {[46, 55, 64, 73].map((y) => <path key={y} d={`M5 ${y}h32v6H5z`} />)}
-        {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-          <path key={i} d={`M${52 + (i % 3) * 22} ${24 + Math.floor(i / 3) * 22}h16v16h-16z`} />
-        ))}
-      </g>
-      <g fill="#e6e3dc" opacity=".55">
-        {[24, 36, 48, 60, 72, 84].map((y) => <path key={y} d={`M130 ${y}h26v3h-26zM164 ${y}h10v3h-10z`} />)}
+    <svg viewBox="0 0 150 96" aria-hidden="true">
+      <path fill={paint(ground)} d="M0 0h150v96H0z" />
+      <path fill={paint(flat ? 'flat' : 'pane')} d="M96 13h54v83h-54z" />
+      <path fill={paint(side)} d="M0 13h40v83H0z" />
+      <path fill={paint(top)} d="M0 0h150v13H0z" />
+      {flat ? <path fill="none" stroke={paint('edge')} d="M0 13.5h150M40.5 13v83M96.5 13v83" /> : (
+        <g opacity=".45">
+          <path d="M0 13h150v3H0zM40 16h3v80h-3zM93 16h3v80h-3z" />
+        </g>
+      )}
+      <path fill="none" stroke={paint('chart')} strokeWidth="2" d="M5 34l10-3 10-2 10-7" />
+      {[44, 55, 66, 77].map((y) => (
+        <g key={y}>
+          {!flat && <rect x="5" y={y + 1.5} width="30" height="7" rx={round} opacity=".5" />}
+          <rect x="5" y={y} width="30" height="7" rx={round} fill={paint(flat ? 'control' : 'button')} />
+        </g>
+      ))}
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+        <rect
+          key={i}
+          x={48 + (i % 3) * 14}
+          y={24 + Math.floor(i / 3) * 22}
+          width="11"
+          height="15"
+          rx={round}
+          fill={paint(slot)}
+          stroke={flat ? paint('edge') : 'none'}
+        />
+      ))}
+      <g fill={paint('text')} opacity=".6">
+        {lines.map(([y, h]) => <path key={y} d={`M103 ${y}h${20 + h! * 1.5}v${h}h-${20 + h! * 1.5}zM${144 - h! * 1.6} ${y}H145v${h}H${144 - h! * 1.6}z`} />)}
       </g>
     </svg>
   )
 }
 
-export function Settings({ look, setLook, size, resize, version, close }: {
-  look: Look
-  setLook: (look: Look) => void
+export function Settings({ style, setStyle, color, setColor, size, resize, version, close }: {
+  style: Style
+  setStyle: (style: Style) => void
+  color: Color
+  setColor: (color: Color) => void
   size: number
   resize: (by: number) => void
   version: string
@@ -53,12 +74,21 @@ export function Settings({ look, setLook, size, resize, version, close }: {
           <button className="plain" aria-label="Close" onClick={() => dialog.current!.close()}>×</button>
         </h2>
         <section>
-          <h3>Look</h3>
+          <h3>Style</h3>
           <div className="looks">
-            {LOOKS.map((l) => (
-              <button key={l} aria-pressed={look === l} onClick={() => setLook(l)}>
-                <Preview look={l} />
-                {NAMES[l]}
+            {STYLES.map((s) => (
+              <button key={s} aria-pressed={style === s} onClick={() => setStyle(s)}>
+                <Preview style={s} />
+                {NAMES[s]}
+              </button>
+            ))}
+          </div>
+          <h3>Color</h3>
+          <div className="looks">
+            {COLORS.map((c) => (
+              <button key={c} className="color" data-color={c} aria-pressed={color === c} onClick={() => setColor(c)}>
+                <i />
+                {NAMES[c]}
               </button>
             ))}
           </div>

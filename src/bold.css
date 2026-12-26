@@ -1,0 +1,54 @@
+/* The bold style: raised.css with its own lettering, larger figures, and the most valuable items larger still. */
+@font-face { font-family: 'Hanken Grotesk'; src: url(./fonts/hanken-grotesk.ttf); font-weight: 100 900; }
+
+:root[data-style="bold"] {
+  font: 14px 'Hanken Grotesk', system-ui, sans-serif;
+  .switch :is(button:hover, [aria-pressed="true"]), .fold button:hover { color: #fff; }
+  .down { color: var(--down); }
+
+  header { gap: 14px; padding: 10px 20px; }
+  kbd { font-weight: 650; }
+  footer { padding: 6px 20px 8px; }
+
+  .side { width: 276px; padding: 14px 12px 8px 10px; }
+  .side .total { gap: 10px; margin: 0 10px; font-size: 42px; font-weight: 560; letter-spacing: -.03em; line-height: 1; color: #f4f5f0; }
+  .total small { font-size: 12.5px; letter-spacing: 0; line-height: 1.35; }
+  .total .icon { width: 34px; height: 34px; }
+  .chart { margin: 12px 10px 8px; }
+  .chart figcaption { padding: 4px 0 0; }
+  .won { display: inline; .line { stroke: var(--gain); } .wash { fill: var(--gain); opacity: .22; } }
+  .tabs .number { font-weight: 560; color: #fff; }
+  .tabs .age + .number { min-width: 0; }
+  .tabs button .age, .bar { display: none; }
+  .gained .number { font-size: 18px; font-weight: 620; color: var(--gain); }
+  .side .mark { padding: 6px 10px 0; }
+
+  .pane.both { grid-template-columns: minmax(0, 1.4fr) minmax(388px, 1fr); }
+  .pane h2 { padding: 13px 22px 10px; font-size: 15px; b { font-size: 20px; } }
+  .stash { margin: 0 20px 16px 22px; }
+  .slot .count { color: var(--count); }
+
+  .list { --grow: 1; padding: 4px 14px 0 12px; }
+  .both .list { --grow: .5; padding: 4px 8px 0 10px; }
+  th, td { height: auto; padding: 3px 7px; }
+  th { padding: 10px 7px 7px; }
+  td.worth { font-size: calc(15px + var(--much) * 4.6px * var(--grow)); font-weight: 640; &.down { color: var(--down); } }
+  td.count { font-size: 13px; font-weight: 400; color: var(--quiet); }
+  .name { gap: 13px; font-weight: 400; font-size: calc(14px + var(--much, 0) * 1.3px * var(--grow)); }
+  .name .icon { width: calc(26px + var(--much, 0) * 10px * var(--grow)); height: calc(26px + var(--much, 0) * 10px * var(--grow)); }
+  .fold td { padding-top: 8px; }
+
+  @media (max-width: 1100px) { .pane.both { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { header { gap: 9px; padding: 9px 14px; } }
+  @media (max-width: 860px) { .side { width: 230px; } .side .total { font-size: 32px; } }
+  @media (max-width: 699px) {
+    header { gap: 6px; padding: 9px 12px; }
+    .side { width: auto; padding: 12px 14px; }
+    .side .total { margin: 0 0 4px; font-size: 42px; }
+    .chart { margin: 8px 0; }
+    .side .tabs > button { font-size: 13px; }
+    .gained .number { font-size: 13px; }
+    .list { --grow: .35; }
+    .stash { margin: 0 14px; }
+  }
+}

@@ -4,7 +4,7 @@ import { Chart } from './Chart.tsx'
 import { age, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
 import { useGlide, useKept, useNarrow, useNow } from './screen.ts'
-import { LOOKS, Settings } from './Settings.tsx'
+import { COLORS, Settings, STYLES } from './Settings.tsx'
 import { Stash } from './Stash.tsx'
 import { useZoom } from './zoom.ts'
 
@@ -290,7 +290,8 @@ export function App() {
   const [running, setRunning] = useState('')
   const [settings, setSettings] = useState(false)
   const [hot, setHot] = useState('')
-  const [look, setLook] = useKept('look', LOOKS)
+  const [style, setStyle] = useKept('style', STYLES)
+  const [color, setColor] = useKept('color', COLORS)
   const [chosen, setChosen] = useKept('view', VIEWS)
   const [size, resize] = useZoom()
   const narrow = useNarrow()
@@ -354,10 +355,10 @@ export function App() {
     void version().then(setRunning)
   }, [])
 
-  // Before the first drawing, so the other look never shows.
+  // Before the first drawing, so no other look shows for a moment.
   useLayoutEffect(() => {
-    document.documentElement.dataset.look = look
-  }, [look])
+    Object.assign(document.documentElement.dataset, { style, color })
+  }, [style, color])
 
   useEffect(() => {
     void start()
@@ -377,7 +378,7 @@ export function App() {
   const gain = shown?.gain
   const gains = gain?.rows.map(({ name, count, ...r }) => ({ ...r, item: { id: name, name, tab: '', stack: count } })) ?? []
   const unpriced = worth?.rows.filter((r) => r.value === null).length ?? 0
-  const green = look === 'green'
+  const worthFirst = style === 'bold'
   // All items and what was gained are no stash tab, so they only have the list.
   const places = gain && gained ? undefined : shown?.layouts[picked]
   const mode = narrow && chosen === 'both' ? 'list' : chosen
@@ -398,7 +399,7 @@ export function App() {
     if (to !== 'list' && !places && worth?.tabs[0]) pick(worth.tabs[0].name)
   }
 
-  const listed = { worthFirst: green, hot, point: setHot }
+  const listed = { worthFirst, hot, point: setHot }
   const heading = places && open && (
     <h2>
       {open.name} <b>{amount(open.value)}</b> <span className="quiet">read {age(open.at, now)}{age(open.at, now) !== 'now' && ' ago'}</span>
@@ -529,7 +530,7 @@ export function App() {
                     <UnsureRow
                       key={`${worth.takenAt} ${u.tab} ${u.slot} ${u.name}`}
                       unsure={u}
-                      worthFirst={green}
+                      worthFirst={worthFirst}
                       save={(name, count) => void fill(worth.takenAt, { tab: u.tab, slot: u.slot, name, count })}
                     />
                   ))}
@@ -542,8 +543,10 @@ export function App() {
       <Footer running={running} />
       {settings && (
         <Settings
-          look={look}
-          setLook={setLook}
+          style={style}
+          setStyle={setStyle}
+          color={color}
+          setColor={setColor}
           size={size}
           resize={resize}
           version={running}

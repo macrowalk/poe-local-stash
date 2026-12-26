@@ -6,7 +6,8 @@ The newest version is at the top. The app offers it to you by itself.
 
 - Your stash tab is drawn the way the game shows it, with what each stack is worth, beside the list. Point at an item on one
   side and it lights up on the other. You can also show only the list or only the stash tab.
-- *Settings*, the last button at the top: a second, green look, and the size of everything.
+- *Settings*, the last button at the top: three styles, *Simple*, *Raised* and *Bold*, each in dark or green, and the size of
+  everything.
 - A narrow window shows every tab at the top and what you picked below.
 - *Gained* no longer leaves out a tab because you put something in one of its empty free slots, or took it out.
 - A new app icon.

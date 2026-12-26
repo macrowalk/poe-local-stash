@@ -1,0 +1,71 @@
+/* The raised style: app.css with parts and buttons that cast shadows, and rounder corners. The bold style starts from it. */
+:root:is([data-style="raised"], [data-style="bold"]) {
+  --lit: inset 0 1px #ffffff1f;
+  background: var(--ground);
+
+  header { position: relative; z-index: 3; gap: 12px; padding: 10px 16px; background: var(--top); border: 0; box-shadow: 0 1px #000, 0 4px 12px #000a, var(--lit); }
+  button, select { background: var(--button); border-color: transparent; border-radius: 7px; box-shadow: 0 1px 3px #0009, var(--lit); }
+  button:hover:enabled, select:hover { background: var(--button-hover); border-color: transparent; }
+  option { background: var(--part); }
+  .plain, .about button, .fold button { &, &:hover:enabled { background: none; box-shadow: none; } }
+  kbd { margin-right: 4px; padding: 2px 7px; background: var(--key); border: 0; border-radius: 5px; box-shadow: 0 2px #0008, var(--lit); font-weight: 600; }
+  .switch { gap: 2px; padding: 3px; background: var(--well); border: 0; border-radius: 8px; box-shadow: inset 0 2px 5px #0009, 0 1px #ffffff14; }
+  .switch button { border-radius: 6px; &, &:hover:enabled { background: none; box-shadow: none; } }
+  .switch button[aria-pressed="true"] { background: var(--button-on); box-shadow: 0 1px 3px #000a, var(--lit); }
+  .update, main > .problem { background: var(--part); border-color: #0008; }
+  footer { position: relative; z-index: 2; padding: 6px 16px 8px; background: var(--foot); border: 0; }
+
+  .side { position: relative; z-index: 2; width: 256px; padding: 12px 10px 8px; background: var(--part); border: 0; box-shadow: 4px 0 14px #000a, inset -1px 0 #ffffff14; }
+  .total .icon { filter: drop-shadow(0 2px 2px #0009); }
+  .tabs > button { margin-bottom: 2px; padding: 2px 10px; background: var(--tab); box-shadow: 0 1px 2px #0007, inset 0 1px #ffffff12; }
+  .tabs > button:hover { background: var(--lift); }
+  .tabs > button[aria-pressed="true"] { background: var(--pressed); box-shadow: inset 0 2px 5px #000, 0 1px #ffffff1c, inset 0 0 0 1px var(--pressed-edge); }
+  .gained select, .unsure select, .unsure input { background: var(--well); border: 0; border-radius: 6px; box-shadow: inset 0 1px 4px #0009, 0 1px #ffffff14; }
+  .gained select { padding: 3px 7px; color: var(--text); }
+  .unsure :is(select, input) { color: inherit; }
+  .side .mark { padding: 6px 8px 0; }
+  .mark img { width: 42px; height: 42px; }
+  .thin { border-radius: 5px; }
+
+  .pane { background: var(--pane); }
+  .tab-view { background: var(--table); }
+  .pane h2 { padding: 12px 18px 10px; }
+  .stash { margin: 0 18px 16px; }
+  .slot { border-radius: 7px; }
+  .held, .unsure.slot { background: var(--held); }
+  .held { box-shadow: 0 1px 2px #0007; }
+  .held.hot { background: var(--held-hot); box-shadow: 0 0 0 2px var(--accent); }
+  .unsure.slot { box-shadow: inset 0 0 0 1px var(--problem); }
+  .empty.slot:not([title]) { background: #ffffff06; box-shadow: none; }
+  .slot .count { text-shadow: 0 0 2px var(--held), 0 0 3px var(--held), 0 0 4px var(--held); }
+  .tip { background: var(--lift); border: 0; border-radius: 9px; box-shadow: 0 5px 16px #000c, var(--lit); }
+
+  .list { padding: 4px 12px 0; }
+  .both .list { padding: 4px 8px 0; border: 0; box-shadow: -4px 0 14px #000a, inset 1px 0 #ffffff14; }
+  th, td { border: 0; }
+  th { background: var(--pane); }
+  td:first-child { border-radius: 8px 0 0 8px; }
+  td:last-child { border-radius: 0 8px 8px 0; }
+  tr:hover td { background: var(--tab); }
+  .hot td { background: var(--lift); }
+  .name .icon { filter: drop-shadow(0 2px 2px #000b); }
+
+  dialog { border: 0; border-radius: 12px; box-shadow: 0 12px 40px #000c, var(--lit); }
+  .settings section + section { border-color: #ffffff14; }
+  .looks button { background: var(--tab); border-radius: 9px; }
+  .looks button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+
+  @media (max-width: 1100px) { .both .list { box-shadow: 0 -4px 14px #000a, inset 0 1px #ffffff14; } }
+  @media (max-width: 1000px) { header { gap: 9px; padding: 9px 12px; } }
+  @media (max-width: 860px) { .side { width: 216px; } }
+  @media (max-width: 699px) {
+    header { gap: 6px; }
+    header :is(button, select) { padding-left: 7px; padding-right: 7px; }
+    .body, .pane, th { background: var(--table); }
+    .side { width: auto; padding: 12px; background: none; box-shadow: none; }
+    .side .tabs > button { margin: 0; padding: 5px 8px; background: var(--tab-narrow); border: 0; }
+    .side .tabs > button:hover { background: var(--lift); }
+    .side .tabs > button[aria-pressed="true"] { background: var(--pressed); }
+    .stash { margin: 0 12px; }
+  }
+}

@@ -1,0 +1,76 @@
+/* The colors every style is drawn in. A style names no color of its own, so any color goes with any style.
+   They can be set on a part of the screen too: Settings shows each choice in its own. */
+:root, [data-color="dark"] {
+  --ground: #14161a;
+  --text: #e6e3dc;
+  --quiet: #9a978f;
+  --soft: #c2c0b9;
+  --count: #e6e3dc;
+  --accent: #d28e05;
+  --chart: #d28e05;
+  --gain: #f2b635;
+  --down: #e0a08e;
+  --problem: #ffb38a;
+  --part: #1b1e23;
+
+  /* Simple: thin lines on one ground. */
+  --flat: #14161a;
+  --control: #22252b;
+  --line: #2a2d33;
+  --edge: #3a3e47;
+  --edge-key: #4a4e57;
+  --edge-hover: #6b6f79;
+
+  /* Raised: parts and buttons that stand out by their shade. */
+  --top: #24272d;
+  --foot: #101215;
+  --pane: #191b20;
+  --table: #131518;
+  --button: #343840;
+  --button-hover: #40454f;
+  --button-on: #3a3f48;
+  --key: #181a1f;
+  --well: #121417;
+  --tab: #24272d;
+  --tab-narrow: #22252b;
+  --lift: #2e323a;
+  --pressed: #0c0d10;
+  --pressed-edge: #575c67;
+  --held: #272a31;
+  --held-hot: #393e47;
+}
+[data-color="green"] {
+  --ground: #0e1312;
+  --text: #e4e6e0;
+  --quiet: #a3aba3;
+  --soft: #d3dbd5;
+  --count: #cdd5d0;
+  --accent: #b9cdb4;
+  --chart: #d5e4cf;
+  --gain: #a8d29a;
+  --part: #1a2621;
+
+  --flat: #131c18;
+  --control: #26352d;
+  --line: #2b3a33;
+  --edge: #4a5650;
+  --edge-key: #50645a;
+  --edge-hover: #72877c;
+
+  --top: #27372e;
+  --foot: #0e1312;
+  --pane: #18221e;
+  --table: #131c18;
+  --button: #33473c;
+  --button-hover: #3d5447;
+  --button-on: #3a5145;
+  --key: #1a2621;
+  --well: #131c18;
+  --tab: #22312a;
+  --tab-narrow: #1f2c26;
+  --lift: #2c3e35;
+  --pressed: #0b100e;
+  --pressed-edge: #56675d;
+  --held: #2a3b33;
+  --held-hot: #3d5447;
+}
