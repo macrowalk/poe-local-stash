@@ -18,6 +18,21 @@ export function useKept<T extends string>(key: string, choices: readonly T[]): [
   ]
 }
 
+/** A number typed as a limit, or null when it is none. */
+export const asLimit = (text: string | null) => (text?.trim() && Number(text) >= 0 && Number.isFinite(Number(text)) ? Number(text) : null)
+
+/** Items worth less than this are hidden: folded in the list, with no value in the stash tab. It is kept. */
+export function useLimit(): [number, (to: number) => void] {
+  const [limit, setLimit] = useState(() => asLimit(localStorage.getItem('limit')) ?? 0.1)
+  return [
+    limit,
+    (to) => {
+      localStorage.setItem('limit', String(to))
+      setLimit(to)
+    },
+  ]
+}
+
 /** The width is the one in app.css. */
 const NARROW = '(max-width: 699px)'
 

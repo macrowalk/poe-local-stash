@@ -4,6 +4,10 @@ The newest version is at the top. The app offers it to you by itself.
 
 ## Next version (not released yet)
 
+- The stash tab is calmer: the slots show only what each stack is worth, with one decimal at most. Point at an item for its
+  count and exact value, or turn the counts on in *Settings*.
+- *Hide values under* in *Settings*: you pick the value under which items are folded in the list and show no value in the
+  stash tab. It starts at 0.1 divine, and 0 hides nothing.
 - F9 shows the tab at once and no longer waits for new prices. They follow when they are in.
 - When your internet drops for a moment, the next F9 or *Refresh* gets new prices. Before, the app waited 10 minutes.
 

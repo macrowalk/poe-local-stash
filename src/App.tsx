@@ -4,16 +4,13 @@ import { Changelog } from './Changelog.tsx'
 import { Chart } from './Chart.tsx'
 import { age, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
-import { useGlide, useKept, useNarrow, useNow } from './screen.ts'
+import { useGlide, useKept, useLimit, useNarrow, useNow } from './screen.ts'
 import { Mark, Notice } from './About.tsx'
-import { COLORS, ON_OFF, Settings, STYLES } from './Settings.tsx'
+import { COLORS, OFF_ON, ON_OFF, Settings, STYLES } from './Settings.tsx'
 import { Stash } from './Stash.tsx'
 import { useZoom } from './zoom.ts'
 
 const WHY = { covered: 'covered', shortened: 'shortened', unreadable: 'not readable' }
-
-/** Items worth less than this, in the table's currency, are folded into one line. */
-const LITTLE = 0.1
 
 const VIEWS = ['both', 'list', 'stash'] as const
 const VIEW_NAMES = { both: 'Side by side', list: 'List', stash: 'Stash tab' }
@@ -197,14 +194,16 @@ function ItemRow({ row: { item, value, change, thin }, gained, worthFirst, hot, 
 }
 
 /** The items, highest value first; those worth little are behind one line, unless there is nothing else. */
-function Items({ rows, unit, gained = false, children, ...listed }: {
+function Items({ rows, unit, limit, gained = false, children, ...listed }: {
   rows: Row[]
   unit: string
+  /** What counts as little, in the unit. */
+  limit: number
   gained?: boolean
   children?: ReactNode
 } & Listed) {
   const [open, setOpen] = useState(false)
-  const isLittle = (r: Row) => r.value !== null && Math.abs(r.value) < LITTLE
+  const isLittle = (r: Row) => r.value !== null && Math.abs(r.value) < limit
   const little = rows.some((r) => r.value !== null && !isLittle(r)) ? rows.filter(isLittle) : []
   const main = little.length ? rows.filter((r) => !isLittle(r)) : rows
   const show = (some: Row[]) => some.map((r) => <ItemRow key={r.item.id} row={r} gained={gained} {...listed} />)
@@ -230,7 +229,7 @@ function Items({ rows, unit, gained = false, children, ...listed }: {
             <tr className="fold">
               <td colSpan={6}>
                 <button aria-expanded={open} onClick={() => setOpen(!open)}>
-                  {little.length} {little.length === 1 ? 'item' : 'items'} under {LITTLE} {unit}
+                  {little.length} {little.length === 1 ? 'item' : 'items'} under {limit} {unit}
                 </button>
               </td>
             </tr>
@@ -297,6 +296,8 @@ export function App() {
   const [color, setColor] = useKept('color', COLORS)
   const [chosen, setChosen] = useKept('view', VIEWS)
   const [stash, setStash] = useKept('stash', ON_OFF)
+  const [counts, setCounts] = useKept('counts', OFF_ON)
+  const [limit, setLimit] = useLimit()
   const [size, resize] = useZoom()
   const narrow = useNarrow()
   const glide = useGlide()
@@ -536,16 +537,16 @@ export function App() {
               {seen !== 'list' && places && (
                 <section className="tab-view">
                   {heading}
-                  <Stash places={places} rows={rows} unsure={unsure} unit={table.primary} hot={hot} point={setHot} />
+                  <Stash places={places} rows={rows} unsure={unsure} unit={table.primary} limit={limit} counts={counts === 'on'} hot={hot} point={setHot} />
                 </section>
               )}
               {seen === 'list' && heading}
               {seen !== 'stash' && (gain && gained ? (
-                <Items key="gained" rows={gains} unit={table.primary} gained {...listed}>
+                <Items key="gained" rows={gains} unit={table.primary} limit={limit} gained {...listed}>
                   {!gains.length && <tr><td colSpan={6} className="quiet">Nothing came in or went out</td></tr>}
                 </Items>
               ) : (
-                <Items key={`tab ${picked}`} rows={rows} unit={table.primary} {...listed}>
+                <Items key={`tab ${picked}`} rows={rows} unit={table.primary} limit={limit} {...listed}>
                   {unsure.map((u) => (
                     <UnsureRow
                       key={`${worth.takenAt} ${u.tab} ${u.slot} ${u.name}`}
@@ -573,6 +574,11 @@ export function App() {
             setHot('')
             setStash(to)
           }}
+          counts={counts}
+          setCounts={setCounts}
+          limit={limit}
+          setLimit={setLimit}
+          unit={shown?.prices.table.primary ?? 'divine'}
           size={size}
           resize={resize}
           close={() => setSettings(false)}

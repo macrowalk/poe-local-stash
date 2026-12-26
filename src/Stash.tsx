@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Place, Row, Unsure } from './api.ts'
-import { amount, signed, whole } from './format.ts'
+import { amount, brief, signed, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
 
 type Held = { row: Row } | { unsure: Unsure }
@@ -28,11 +28,15 @@ function filled(places: Place[], rows: Row[], unsure: Unsure[]) {
 const short = (n: number) => (n < 10_000 ? String(n) : `${Math.floor(n / 1000)}K`)
 
 /** The stash tab as the game lays it out, with what each stack is worth. */
-export function Stash({ places, rows, unsure, unit, hot, point }: {
+export function Stash({ places, rows, unsure, unit, limit, counts, hot, point }: {
   places: Place[]
   rows: Row[]
   unsure: Unsure[]
   unit: string
+  /** A stack worth less shows no value. */
+  limit: number
+  /** Whether each slot shows its count. */
+  counts: boolean
   /** The id of the item pointed at, here or in the list. */
   hot: string
   point: (id: string) => void
@@ -55,9 +59,10 @@ export function Stash({ places, rows, unsure, unit, hot, point }: {
     }
     const { row } = what
     const { id, name, stack } = row.item
+    const worth = row.value === null ? '–' : row.value < limit ? '' : brief(row.value)
     return (
       <div
-        className={`slot held${(row.value ?? 0) >= 1 ? ' rich' : ''}${hot === id ? ' hot' : ''}`}
+        className={`slot held${(row.value ?? 0) >= 1 ? ' rich' : ''}${worth ? '' : ' bare'}${hot === id ? ' hot' : ''}`}
         aria-label={name}
         role="group"
         onPointerEnter={(e) => {
@@ -72,9 +77,9 @@ export function Stash({ places, rows, unsure, unit, hot, point }: {
           point('')
         }}
       >
-        <span className="count">{short(stack)}</span>
+        {counts && <span className="count">{short(stack)}</span>}
         <Icon name={name} glides />
-        <b>{row.value === null ? '–' : amount(row.value)}</b>
+        {worth && <b>{worth}</b>}
       </div>
     )
   }

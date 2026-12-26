@@ -1,11 +1,15 @@
+import { useState } from 'react'
 import { Notice } from './About.tsx'
 import { Dialog } from './Dialog.tsx'
+import { asLimit } from './screen.ts'
 
 export const STYLES = ['simple', 'raised', 'bold'] as const
 export type Style = (typeof STYLES)[number]
 export const COLORS = ['dark', 'green'] as const
 export type Color = (typeof COLORS)[number]
 export const ON_OFF = ['on', 'off'] as const
+/** The same, for what is off at the start. */
+export const OFF_ON = ['off', 'on'] as const
 export type OnOff = (typeof ON_OFF)[number]
 
 const NAMES = { simple: 'Simple', raised: 'Raised', bold: 'Bold', dark: 'Dark', green: 'Green', on: 'On', off: 'Off' }
@@ -55,7 +59,50 @@ function Preview({ style }: { style: Style }) {
   )
 }
 
-export function Settings({ style, setStyle, color, setColor, stash, setStash, size, resize, close }: {
+function Switch({ name, about, value, set }: { name: string; about: string; value: OnOff; set: (to: OnOff) => void }) {
+  return (
+    <section className="option">
+      <div>
+        <h3>{name}</h3>
+        <span className="quiet">{about}</span>
+      </div>
+      <div className="switch" role="group" aria-label={name}>
+        {ON_OFF.map((s) => <button key={s} aria-pressed={value === s} onClick={() => set(s)}>{NAMES[s]}</button>)}
+      </div>
+    </section>
+  )
+}
+
+/** Each number typed is used at once; what is no limit is left out, and gone when the box is left. */
+function Limit({ limit, setLimit, unit }: { limit: number; setLimit: (to: number) => void; unit: string }) {
+  const [text, setText] = useState(String(limit))
+  return (
+    <section className="option">
+      <div>
+        <h3>Hide values under</h3>
+        <span className="quiet">Folded in the list, no value in the stash tab</span>
+      </div>
+      <label className="quiet">
+        <input
+          type="number"
+          min="0"
+          step="any"
+          aria-label="Hide values under"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            const to = asLimit(e.target.value)
+            if (to !== null) setLimit(to)
+          }}
+          onBlur={() => setText(String(limit))}
+        />{' '}
+        {unit}
+      </label>
+    </section>
+  )
+}
+
+export function Settings({ style, setStyle, color, setColor, stash, setStash, counts, setCounts, limit, setLimit, unit, size, resize, close }: {
   style: Style
   setStyle: (style: Style) => void
   color: Color
@@ -63,6 +110,13 @@ export function Settings({ style, setStyle, color, setColor, stash, setStash, si
   /** Whether the stash tab can be shown; off, there is only the list. */
   stash: OnOff
   setStash: (stash: OnOff) => void
+  /** Whether the slots of the stash tab show counts. */
+  counts: OnOff
+  setCounts: (counts: OnOff) => void
+  limit: number
+  setLimit: (limit: number) => void
+  /** The currency of the limit. */
+  unit: string
   size: number
   resize: (by: number) => void
   close: () => void
@@ -89,15 +143,11 @@ export function Settings({ style, setStyle, color, setColor, stash, setStash, si
           ))}
         </div>
       </section>
-      <section className="option">
-        <div>
-          <h3>Show the stash tab</h3>
-          <span className="quiet">Drawn as in the game. Off leaves only the list</span>
-        </div>
-        <div className="switch">
-          {ON_OFF.map((s) => <button key={s} aria-pressed={stash === s} onClick={() => setStash(s)}>{NAMES[s]}</button>)}
-        </div>
-      </section>
+      <Switch name="Show the stash tab" about="Drawn as in the game. Off leaves only the list" value={stash} set={setStash} />
+      {stash === 'on' && (
+        <Switch name="Counts in the stash tab" about="Off, point at an item to see its count" value={counts} set={setCounts} />
+      )}
+      <Limit limit={limit} setLimit={setLimit} unit={unit} />
       <section className="option size">
         <div>
           <h3>Size</h3>

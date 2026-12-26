@@ -23,7 +23,6 @@
   .pane.both { grid-template-columns: minmax(0, 1.4fr) minmax(388px, 1fr); }
   .pane h2 { padding: 13px 22px 10px; font-size: 15px; b { font-size: 20px; } }
   .stash { margin: 0 20px 16px 22px; }
-  .slot .count { color: var(--count); }
 
   .list { --grow: 1; padding: 4px 14px 0 12px; }
   .both .list { --grow: .5; padding: 4px 8px 0 10px; }

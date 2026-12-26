@@ -97,8 +97,10 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 .slot .icon { width: 74%; height: 66%; margin-bottom: 1.2em; }
 .slot b { position: absolute; inset: auto 0 2px; font-weight: 600; line-height: 1.15; text-align: center; color: var(--soft); }
 .slot.rich b { font-size: 1.2em; font-weight: 700; color: #fff; }
+.held.bare .icon { width: 78%; height: 76%; margin: 0; }
 .unsure.slot b { color: inherit; }
 .slot .count { position: absolute; z-index: 1; left: 4px; top: 1px; font-size: .9em; text-shadow: 0 0 2px var(--part), 0 0 3px var(--part), 0 0 4px var(--part); }
+.held .count { font-size: .78em; color: var(--quiet); }
 .empty.slot { box-shadow: inset 0 0 0 1px var(--control); margin: 0; padding: 0; max-width: none; }
 .empty.slot[title] { box-shadow: none; }
 .empty.slot .icon { width: 56%; height: 56%; margin: 0; opacity: .13; filter: grayscale(1); }
@@ -128,8 +130,8 @@ th:first-child { min-width: 270px; }
 .unsure select { padding: 1px 6px; max-width: 100%; }
 .unsure form { margin: 0; }
 /* The arrows would hide half of a long count. */
-.unsure input { width: 80px; text-align: right; font: inherit; appearance: textfield; }
-.unsure input::-webkit-inner-spin-button { appearance: none; }
+:is(.unsure, .option) input { width: 80px; text-align: right; font: inherit; appearance: textfield; }
+:is(.unsure, .option) input::-webkit-inner-spin-button { appearance: none; }
 
 dialog { width: min(440px, 100% - 32px); padding: 0; background: var(--part); color: inherit; border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 10px 36px #000a; }
 dialog::backdrop { background: #0009; }
@@ -152,6 +154,7 @@ dialog::backdrop { background: #0009; }
 .looks + h3 { margin-top: 16px; }
 .option { display: flex; align-items: center; justify-content: space-between; }
 .option h3 { margin: 0; }
+.option input { width: 58px; padding: 4px 8px; background: var(--flat); color: var(--text); border: 1px solid var(--edge); border-radius: 5px; }
 .size span:not(.quiet) { min-width: 46px; text-align: center; }
 .size .switch button { padding: 4px 13px; font-size: 15px; color: inherit; }
 

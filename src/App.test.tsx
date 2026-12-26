@@ -645,13 +645,13 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const row = (name: string, stack: number, value: number | null, slot?: number) =>
   ({ item: { id: `Currency: ${name} ${slot}`, name, tab: 'Currency', stack, slot }, value, change: null, thin: false })
 
-test('the stash tab shows each item in its own slot, with its count and what it is worth', async () => {
+test('the stash tab shows each item in its own slot, with what it is worth', async () => {
   const view = divines(336, [{ name: 'Chaos Orb', tab: 'Currency', why: 'covered' }])
   view.valuation.rows = [row('Divine Orb', 336, 336), row('Auric Gold', 1, 2.3, 2), row('Divine Orb', 2, 2, 0)] as never
   core(view)
   render(<App />)
   await total('336 divine')
-  expect(slots()).toEqual(['336336', '?', '22', '', '12.3'])
+  expect(slots()).toEqual(['336', '?', '2', '', '2.3'])
 })
 
 test('items saved before the slot was noted go into the free slots in order', async () => {
@@ -660,7 +660,7 @@ test('items saved before the slot was noted go into the free slots in order', as
   core(view)
   render(<App />)
   await total('336 divine')
-  expect(slots()).toEqual(['336336', '', '12.3', '2–', ''])
+  expect(slots()).toEqual(['336', '', '2.3', '–', ''])
 })
 
 test('the view is side by side, the list or the stash tab, and the choice is kept', async () => {
@@ -706,7 +706,7 @@ test('a narrow window shows the list or the stash tab, never both', async () => 
   expect(screen.queryByRole('button', { name: 'Side by side' })).toBeNull()
   expect(document.querySelector('.stash')).toBeNull()
   click('Stash tab')
-  expect(slots()[0]).toBe('33')
+  expect(slots()[0]).toBe('3')
   expect(screen.queryByRole('table')).toBeNull()
 })
 
@@ -784,7 +784,7 @@ test('with the stash tab off in Settings only the list is left, and turning it o
   const seen = () => [!!document.querySelector('.stash'), !!screen.queryByRole('table'), !!screen.queryByRole('button', { name: 'Side by side' })]
   expect(seen()).toEqual([true, true, true])
   click('Settings')
-  click('Off')
+  fireEvent.click(within(screen.getByRole('group', { name: 'Show the stash tab' })).getByRole('button', { name: 'Off' }))
   expect(seen()).toEqual([false, true, false])
   first.unmount()
   render(<App />)
@@ -792,6 +792,66 @@ test('with the stash tab off in Settings only the list is left, and turning it o
   expect(seen()).toEqual([false, true, false])
   expect(screen.queryByRole('button', { name: 'List' })).toBeNull()
   click('Settings')
-  click('On')
+  fireEvent.click(within(screen.getByRole('group', { name: 'Show the stash tab' })).getByRole('button', { name: 'On' }))
   expect(seen()).toEqual([true, true, true])
+})
+
+test('a slot has at most one decimal and no value under the limit; pointing at it tells all', async () => {
+  const view = divines(336)
+  view.valuation.rows = [row('Divine Orb', 336, 336), row('Chaos Orb', 45, 0.0084), row('Auric Gold', 3, 0.71, 0), row('Sanguine Iron', 2, 0.1, 1)] as never
+  core(view)
+  render(<App />)
+  await total('336 divine')
+  expect(slots()).toEqual(['336', '', '0.7', '0.1', ''])
+  fireEvent.pointerEnter(document.querySelectorAll('.slot')[1]!)
+  expect(document.querySelector('.tip')!.textContent).toMatch(/^Chaos Orb0\.0084 divine, 45 × /)
+})
+
+test('counts in the slots are off until turned on in Settings, and that is kept', async () => {
+  core(divines(3))
+  const first = render(<App />)
+  await total('3 divine')
+  expect(slots()[0]).toBe('3')
+  click('Settings')
+  fireEvent.click(within(screen.getByRole('group', { name: 'Counts in the stash tab' })).getByRole('button', { name: 'On' }))
+  expect(slots()[0]).toBe('33')
+  first.unmount()
+  render(<App />)
+  await total('3 divine')
+  expect(slots()[0]).toBe('33')
+})
+
+test('the limit under which values are hidden is set in Settings, for the list and the stash tab, and kept', async () => {
+  const view = divines(3)
+  view.valuation.rows = [row('Divine Orb', 3, 3), row('Chaos Orb', 45, 0.5), row('Auric Gold', 1, 0.042, 0)] as never
+  core(view)
+  const first = render(<App />)
+  await total('3 divine')
+  const fold = () => screen.queryByRole('button', { name: /under/ })?.textContent
+  const seen = () => [slots().slice(0, 3), fold()]
+  const usual = [['3', '0.5', ''], '1 item under 0.1 divine']
+  expect(seen()).toEqual(usual)
+  click('Settings')
+  const box = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Hide values under' })
+  const type = (value: string) => fireEvent.change(box, { target: { value } })
+  type('0')
+  expect(seen()).toEqual([['3', '0.5', '0.04'], undefined])
+  type('1')
+  expect(seen()).toEqual([['3', '', ''], '2 items under 1 divine'])
+  // What is no limit changes nothing, and the box goes back to the one in use.
+  for (const wrong of ['-2', '']) {
+    type(wrong)
+    expect(seen()).toEqual([['3', '', ''], '2 items under 1 divine'])
+    fireEvent.blur(box)
+    expect(box.value).toBe('1')
+  }
+  first.unmount()
+  const second = render(<App />)
+  await total('3 divine')
+  expect(seen()).toEqual([['3', '', ''], '2 items under 1 divine'])
+  second.unmount()
+  localStorage.setItem('limit', 'x')
+  render(<App />)
+  await total('3 divine')
+  expect(seen()).toEqual(usual)
 })

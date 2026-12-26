@@ -1,6 +1,9 @@
 // `+ 0` turns the -0 of an empty sum into 0.
 export const amount = (n: number) =>
   (n + 0).toLocaleString('en-US', Math.abs(n) < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 1 })
+/** As short as it goes, for a slot of the stash tab: one decimal, or one digit when that would say 0. */
+export const brief = (n: number) =>
+  (n + 0).toLocaleString('en-US', Math.abs(n) < 0.1 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 1 })
 export const whole = (n: number) => (n + 0).toLocaleString('en-US', { maximumFractionDigits: 0 })
 /** With its sign, for what came in or went out. What is written as 0 has none. */
 export const signed = (n: number, write = amount) => {
