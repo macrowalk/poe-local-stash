@@ -388,7 +388,6 @@ export function App() {
     glide()
     setHot('')
     setChosen(to)
-    if (to !== 'list' && !places && worth?.tabs[0]) pick(worth.tabs[0].name)
   }
 
   const listed = { worthFirst, hot, point: setHot }
@@ -403,7 +402,7 @@ export function App() {
     <main>
       <header>
         {key && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
-        {worth && stash === 'on' && (
+        {places && stash === 'on' && (
           <span className="switch">
             {VIEWS.filter((v) => !narrow || v !== 'both').map((v) => (
               <button key={v} aria-pressed={mode === v} onClick={() => turn(v)}>{VIEW_NAMES[v]}</button>

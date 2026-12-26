@@ -175,7 +175,7 @@ dialog::backdrop { background: #0009; }
 /* One column: the total, every tab, then what is picked. screen.ts has the same width. */
 @media (max-width: 699px) {
   header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; }
-  header select { min-width: 0; max-width: 100%; justify-self: end; }
+  header select { grid-column: 2; min-width: 0; max-width: 100%; justify-self: end; }
   .key, .news:not(:has(.problem)) { display: none; }
   header .news { order: 1; grid-column: 1 / -1; margin: 0; }
   .news span:not(.problem) { display: none; }

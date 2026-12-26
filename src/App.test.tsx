@@ -532,11 +532,25 @@ test('the view is side by side, the list or the stash tab, and the choice is kep
   render(<App />)
   await total('3 divine')
   expect(seen()).toEqual([true, false])
-  // All items have no stash tab of their own; asking for one opens the first.
-  click('All items')
-  expect(seen()).toEqual([false, true])
+})
+
+test('the view buttons are gone on All items and Gained, and the chosen view is back on a tab', async () => {
+  core({ ...divines(3), readings: [2000], gain: { since: 2000, total: 0, rows: [] } })
+  render(<App />)
+  await total('3 divine')
   click('Stash tab')
-  expect(seen()).toEqual([true, false])
+  const buttons = () => ['Side by side', 'List', 'Stash tab'].filter((name) => screen.queryByRole('button', { name }))
+  const all = ['Side by side', 'List', 'Stash tab']
+  const seen = () => [!!document.querySelector('.stash'), !!screen.queryByRole('table')]
+  expect(buttons()).toEqual(all)
+  for (const name of ['All items', /^Gained/]) {
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(buttons()).toEqual([])
+    expect(seen()).toEqual([false, true])
+    fireEvent.click(screen.getByRole('button', { name: /^Currency/ }))
+    expect(buttons()).toEqual(all)
+    expect(seen()).toEqual([true, false])
+  }
 })
 
 test('a narrow window shows the list or the stash tab, never both', async () => {
