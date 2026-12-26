@@ -5,7 +5,7 @@ import { age, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
 import { useGlide, useKept, useNarrow, useNow } from './screen.ts'
 import { Mark, Notice } from './About.tsx'
-import { COLORS, Settings, STYLES } from './Settings.tsx'
+import { COLORS, ON_OFF, Settings, STYLES } from './Settings.tsx'
 import { Stash } from './Stash.tsx'
 import { useZoom } from './zoom.ts'
 
@@ -282,6 +282,7 @@ export function App() {
   const [style, setStyle] = useKept('style', STYLES)
   const [color, setColor] = useKept('color', COLORS)
   const [chosen, setChosen] = useKept('view', VIEWS)
+  const [stash, setStash] = useKept('stash', ON_OFF)
   const [size, resize] = useZoom()
   const narrow = useNarrow()
   const glide = useGlide()
@@ -370,7 +371,7 @@ export function App() {
   const worthFirst = style === 'bold'
   // All items and what was gained are no stash tab, so they only have the list.
   const places = gain && gained ? undefined : shown?.layouts[picked]
-  const mode = narrow && chosen === 'both' ? 'list' : chosen
+  const mode = stash === 'off' || (narrow && chosen === 'both') ? 'list' : chosen
   const seen = places ? mode : 'list'
   const open = worth?.tabs.find((t) => t.name === picked)
 
@@ -399,7 +400,7 @@ export function App() {
     <main>
       <header>
         {key && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
-        {worth && (
+        {worth && stash === 'on' && (
           <span className="switch">
             {VIEWS.filter((v) => !narrow || v !== 'both').map((v) => (
               <button key={v} aria-pressed={mode === v} onClick={() => turn(v)}>{VIEW_NAMES[v]}</button>
@@ -534,6 +535,11 @@ export function App() {
           setStyle={setStyle}
           color={color}
           setColor={setColor}
+          stash={stash}
+          setStash={(to) => {
+            setHot('')
+            setStash(to)
+          }}
           size={size}
           resize={resize}
           close={() => setSettings(false)}

@@ -144,8 +144,8 @@ dialog::backdrop { background: #0009; }
 .looks [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .looks svg { display: block; width: 100%; margin-bottom: 6px; border-radius: 3px; }
 .looks + h3 { margin-top: 16px; }
-.size { display: flex; align-items: center; justify-content: space-between; }
-.size h3 { margin: 0; }
+.option { display: flex; align-items: center; justify-content: space-between; }
+.option h3 { margin: 0; }
 .size span:not(.quiet) { min-width: 46px; text-align: center; }
 .size .switch button { padding: 4px 13px; font-size: 15px; color: inherit; }
 

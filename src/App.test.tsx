@@ -614,3 +614,22 @@ test('Settings changes the size, the same one the keys change', async () => {
   click('Smaller')
   expect(sizes).toEqual([1, 1.1, 1.2, 1.1])
 })
+
+test('with the stash tab off in Settings only the list is left, and turning it on brings the chosen view back', async () => {
+  core(divines(3))
+  const first = render(<App />)
+  await total('3 divine')
+  const seen = () => [!!document.querySelector('.stash'), !!screen.queryByRole('table'), !!screen.queryByRole('button', { name: 'Side by side' })]
+  expect(seen()).toEqual([true, true, true])
+  click('Settings')
+  click('Off')
+  expect(seen()).toEqual([false, true, false])
+  first.unmount()
+  render(<App />)
+  await total('3 divine')
+  expect(seen()).toEqual([false, true, false])
+  expect(screen.queryByRole('button', { name: 'List' })).toBeNull()
+  click('Settings')
+  click('On')
+  expect(seen()).toEqual([true, true, true])
+})

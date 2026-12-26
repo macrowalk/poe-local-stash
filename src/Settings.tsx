@@ -8,8 +8,10 @@ export const STYLES = ['simple', 'raised', 'bold'] as const
 export type Style = (typeof STYLES)[number]
 export const COLORS = ['dark', 'green'] as const
 export type Color = (typeof COLORS)[number]
+export const ON_OFF = ['on', 'off'] as const
+export type OnOff = (typeof ON_OFF)[number]
 
-const NAMES = { simple: 'Simple', raised: 'Raised', bold: 'Bold', dark: 'Dark', green: 'Green' }
+const NAMES = { simple: 'Simple', raised: 'Raised', bold: 'Bold', dark: 'Dark', green: 'Green', on: 'On', off: 'Off' }
 
 /** The screen in small, in a style and in the color of now. */
 function Preview({ style }: { style: Style }) {
@@ -56,11 +58,14 @@ function Preview({ style }: { style: Style }) {
   )
 }
 
-export function Settings({ style, setStyle, color, setColor, size, resize, close }: {
+export function Settings({ style, setStyle, color, setColor, stash, setStash, size, resize, close }: {
   style: Style
   setStyle: (style: Style) => void
   color: Color
   setColor: (color: Color) => void
+  /** Whether the stash tab can be shown; off, there is only the list. */
+  stash: OnOff
+  setStash: (stash: OnOff) => void
   size: number
   resize: (by: number) => void
   close: () => void
@@ -89,7 +94,13 @@ export function Settings({ style, setStyle, color, setColor, size, resize, close
             ))}
           </div>
         </section>
-        <section className="size">
+        <section className="option">
+          <h3>Stash tab</h3>
+          <div className="switch">
+            {ON_OFF.map((s) => <button key={s} aria-pressed={stash === s} onClick={() => setStash(s)}>{NAMES[s]}</button>)}
+          </div>
+        </section>
+        <section className="option size">
           <div>
             <h3>Size</h3>
             <span className="quiet">Also Ctrl + and Ctrl −</span>
