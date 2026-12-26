@@ -330,11 +330,18 @@ export function App() {
       setList(found)
       // A tab read in the meantime has already chosen a league.
       if (wanted.current) return
-      if (found[0]) await show(found[0].id)
+      const next = found.find((l) => l.id === localStorage.getItem('league')) ?? found[0]
+      if (next) await show(next.id)
       else setProblem('poe.ninja has no leagues right now. Try Refresh later.')
     } catch (e) {
       setProblem(String(e))
     }
+  }
+
+  /** Only a league the player picked is kept, so everyone else starts in the first of the list. */
+  function choose(id: string) {
+    localStorage.setItem('league', id)
+    void show(id)
   }
 
   function refresh() {
@@ -434,7 +441,7 @@ export function App() {
           ))}
           {table && <span title="Prices from poe.ninja"> Prices {time(table.fetchedAt)}</span>}
         </span>
-        <select aria-label="League" value={league} onChange={(e) => void show(e.target.value)}>
+        <select aria-label="League" value={league} onChange={(e) => choose(e.target.value)}>
           {options.map((l) => (
             <option key={l.id} value={l.id}>{l.name}</option>
           ))}

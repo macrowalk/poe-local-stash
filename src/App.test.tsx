@@ -422,6 +422,33 @@ test('a slow league list does not take the screen from a league already shown', 
   expect(await total('5 divine')).toBeTruthy()
 })
 
+test('the league picked is there again at the next start, unless it is over', async () => {
+  let list = ['Standard', 'Hardcore']
+  const asked: string[] = []
+  core(null, {
+    leagues: () => list.map((id) => ({ id, name: id })),
+    view: (args) => {
+      asked.push((args as { league: string }).league)
+      return divines(3)
+    },
+  })
+  const start = async () => {
+    cleanup()
+    asked.length = 0
+    render(<App />)
+    await total('3 divine')
+  }
+  await start()
+  expect(asked).toEqual(['Standard'])
+  await act(async () => fireEvent.change(screen.getByLabelText('League'), { target: { value: 'Hardcore' } }))
+  await start()
+  expect(asked).toEqual(['Hardcore'])
+  expect(screen.getByLabelText<HTMLSelectElement>('League').value).toBe('Hardcore')
+  list = ['New League', 'Standard']
+  await start()
+  expect(asked).toEqual(['New League'])
+})
+
 test('an older answer for the same league does not replace a newer one', async () => {
   const slow = later<unknown>()
   const answers: unknown[] = [divines(1), slow.answer, divines(3)]

@@ -12,6 +12,7 @@ The newest version is at the top. The app offers it to you by itself.
 - *Gained* no longer leaves out a tab because you put something in one of its empty free slots, or took it out.
 - The line at the bottom is gone. The version, this list and the link to GitHub are by the logo.
 - A new app icon.
+- The app remembers the league you picked.
 - Pressing F9 on one tab right after another no longer mixes them up.
 - A damaged file or a wrong clock on your PC no longer stops the app or its chart.
 - At some window sizes, such as 4K, several items in the big slot in the middle could count as one. Now the app asks.
