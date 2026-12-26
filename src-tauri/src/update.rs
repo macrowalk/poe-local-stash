@@ -16,7 +16,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const KEY: &str = "RWRE+ZekD945+FcDgH17oFwZcYRiJC70eQjggzv9z2oFPe6n/y+7hen8";
 /// Tells the new app that the old one started it.
 pub const UPDATED: &str = "--updated";
-const MOST_BYTES: u64 = 200 * 1024 * 1024;
+const APP_BYTES: u64 = 200 * 1024 * 1024;
+const NOTE_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Deserialize)]
 pub struct Note {
@@ -75,16 +76,17 @@ pub fn clear_old(exe: &Path, patience: Duration) {
     }
 }
 
-fn download(path: &str, patience: Duration) -> Result<Vec<u8>, String> {
+/// Fetches `url`, or fails when it holds more than `most` bytes.
+fn download(url: &str, most: u64, patience: Duration) -> Result<Vec<u8>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(patience))
         .user_agent(concat!("poe-local-stash/", env!("CARGO_PKG_VERSION")))
         .build()
         .into();
     agent
-        .get(format!("{REPO}/releases/{path}"))
+        .get(url)
         .call()
-        .and_then(|mut r| r.body_mut().with_config().limit(MOST_BYTES).read_to_vec())
+        .and_then(|mut r| r.body_mut().with_config().limit(most).read_to_vec())
         .map_err(|e| format!("GitHub: {e}"))
 }
 
@@ -93,13 +95,14 @@ pub fn check() -> Result<Option<Note>, String> {
     if !cfg!(windows) {
         return Ok(None);
     }
-    let text = |path| {
-        let bytes = download(path, Duration::from_secs(20))?;
+    let text = |name| {
+        let url = format!("{REPO}/releases/latest/download/{name}");
+        let bytes = download(&url, NOTE_BYTES, Duration::from_secs(20))?;
         String::from_utf8(bytes).map_err(|e| e.to_string())
     };
     newer(
-        &text("latest/download/latest.json")?,
-        &text("latest/download/latest.json.sig")?,
+        &text("latest.json")?,
+        &text("latest.json.sig")?,
         KEY,
         VERSION,
     )
@@ -130,8 +133,11 @@ pub fn open_repo() {}
 pub fn install() -> Result<(), String> {
     let note = check()?.ok_or("there is no newer version")?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let path = format!("download/v{}/poe-local-stash.exe", note.version);
-    let app = download(&path, Duration::from_secs(600))?;
+    let url = format!(
+        "{REPO}/releases/download/v{}/poe-local-stash.exe",
+        note.version
+    );
+    let app = download(&url, APP_BYTES, Duration::from_secs(600))?;
     swap(&exe, &app, &note.sha256)?;
     std::process::Command::new(&exe)
         .arg(UPDATED)
@@ -181,6 +187,24 @@ trusted comment: timestamp:1798215390	file:latest.json
         let changed = NOTE.replace("0.2.0", "0.3.0");
         assert!(newer(&changed, SIGNATURE, TEST_KEY, "0.1.0").is_err());
         assert!(newer(NOTE, SIGNATURE, KEY, "0.1.0").is_err());
+    }
+
+    #[test]
+    fn a_download_larger_than_allowed_is_refused() {
+        use std::io::Read;
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        let answers = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut to, _) = server.accept().unwrap();
+                let _ = to.read(&mut [0; 4096]);
+                let _ = to.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n0123456789");
+            }
+        });
+        let get = |most| download(&url, most, Duration::from_secs(5));
+        assert_eq!(get(100).unwrap(), b"0123456789");
+        assert!(get(5).is_err());
+        answers.join().unwrap();
     }
 
     #[test]
