@@ -2,7 +2,7 @@
 
 The newest version is at the top. The app offers it to you by itself.
 
-## 1.3.0 (not released yet)
+## 1.3.0 (2026-12-25)
 
 - Your stash tab is drawn the way the game shows it, with what each stack is worth, beside the list. Point at an item on one
   side and it lights up on the other. You can also show only the list or only the stash tab.
