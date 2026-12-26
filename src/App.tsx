@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
+import { Changelog } from './Changelog.tsx'
 import { Chart } from './Chart.tsx'
 import { age, amount, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
@@ -278,6 +279,7 @@ export function App() {
   const [looked, setLooked] = useState(0)
   const [running, setRunning] = useState('')
   const [settings, setSettings] = useState(false)
+  const [changes, setChanges] = useState(false)
   const [hot, setHot] = useState('')
   const [style, setStyle] = useKept('style', STYLES)
   const [color, setColor] = useKept('color', COLORS)
@@ -395,6 +397,7 @@ export function App() {
       {open.name} <b>{amount(open.value)}</b> <span className="quiet">read {age(open.at, now)}{age(open.at, now) !== 'now' && ' ago'}</span>
     </h2>
   )
+  const mark = <Mark running={running} changes={() => setChanges(true)} />
   const options = league && !list.some((l) => l.id === league) ? [...list, { id: league, name: league }] : list
   return (
     <main>
@@ -436,7 +439,7 @@ export function App() {
       <div className="body">
         {table && !worth && (
           <div className="empty">
-            <Mark running={running} />
+            {mark}
             <h1>No stash read for this league yet</h1>
             <ol>
               <li>Open your stash in Path of Exile 2</li>
@@ -500,7 +503,7 @@ export function App() {
               {unknown > 0 && (
                 <p className="quiet">{unknown} {unknown === 1 ? 'item' : 'items'} in free slots not recognised</p>
               )}
-              {!narrow && <Mark running={running} />}
+              {!narrow && mark}
             </aside>
             <div className={seen === 'both' ? 'pane both' : 'pane'}>
               {seen !== 'list' && places && (
@@ -525,10 +528,11 @@ export function App() {
                 </Items>
               ))}
             </div>
-            {narrow && <Mark running={running} />}
+            {narrow && mark}
           </>
         )}
       </div>
+      {changes && <Changelog close={() => setChanges(false)} />}
       {settings && (
         <Settings
           style={style}

@@ -7,7 +7,7 @@
   button, select { background: var(--button); border-color: transparent; border-radius: 7px; box-shadow: 0 1px 3px #0009, var(--lit); }
   button:hover:enabled, select:hover { background: var(--button-hover); border-color: transparent; }
   option { background: var(--part); }
-  .plain, .about button, .fold button { &, &:hover:enabled { background: none; box-shadow: none; } }
+  .plain, .links button, .fold button { &, &:hover:enabled { background: none; box-shadow: none; } }
   kbd { margin-right: 4px; padding: 2px 7px; background: var(--key); border: 0; border-radius: 5px; box-shadow: 0 2px #0008, var(--lit); font-weight: 600; }
   .switch { gap: 2px; padding: 3px; background: var(--well); border: 0; border-radius: 8px; box-shadow: inset 0 2px 5px #0009, 0 1px #ffffff14; }
   .switch button { border-radius: 6px; &, &:hover:enabled { background: none; box-shadow: none; } }

@@ -1,10 +1,17 @@
-/** The logo with the app's name and version, the only place that has the version. */
-export function Mark({ running }: { running: string }) {
+import { openRepo } from './api.ts'
+
+/** The logo with the app's name, version and links, the only place that has them. */
+export function Mark({ running, changes }: { running: string; changes: () => void }) {
   return (
-    <p className="mark">
+    <div className="mark">
       <img src="/logo.webp" alt="" />
-      <span className="quiet">PoE Local Stash<br />{running && `v${running}`}</span>
-    </p>
+      <div className="quiet">
+        PoE Local Stash<br />{running && `v${running}`}
+        <div className="links">
+          <button onClick={changes}>Changelog</button> · <button onClick={() => void openRepo()}>GitHub</button>
+        </div>
+      </div>
+    </div>
   )
 }
 

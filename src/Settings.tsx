@@ -1,7 +1,4 @@
-import { useState } from 'react'
 import { Notice } from './About.tsx'
-import { openRepo } from './api.ts'
-import { Changelog } from './Changelog.tsx'
 import { Dialog } from './Dialog.tsx'
 
 export const STYLES = ['simple', 'raised', 'bold'] as const
@@ -70,54 +67,51 @@ export function Settings({ style, setStyle, color, setColor, stash, setStash, si
   resize: (by: number) => void
   close: () => void
 }) {
-  const [changes, setChanges] = useState(false)
   return (
-    <>
-      <Dialog title="Settings" close={close}>
-        <section>
-          <h3>Style</h3>
-          <div className="looks">
-            {STYLES.map((s) => (
-              <button key={s} aria-pressed={style === s} onClick={() => setStyle(s)}>
-                <Preview style={s} />
-                {NAMES[s]}
-              </button>
-            ))}
-          </div>
-          <h3>Color</h3>
-          <div className="looks">
-            {COLORS.map((c) => (
-              <button key={c} className="color" data-color={c} aria-pressed={color === c} onClick={() => setColor(c)}>
-                <i />
-                {NAMES[c]}
-              </button>
-            ))}
-          </div>
-        </section>
-        <section className="option">
-          <h3>Stash tab</h3>
-          <div className="switch">
-            {ON_OFF.map((s) => <button key={s} aria-pressed={stash === s} onClick={() => setStash(s)}>{NAMES[s]}</button>)}
-          </div>
-        </section>
-        <section className="option size">
-          <div>
-            <h3>Size</h3>
-            <span className="quiet">Also Ctrl + and Ctrl −</span>
-          </div>
-          <div className="switch">
-            <button aria-label="Smaller" onClick={() => resize(-0.1)}>−</button>
-            <span>{Math.round(size * 100)}%</span>
-            <button aria-label="Larger" onClick={() => resize(0.1)}>+</button>
-          </div>
-        </section>
-        <section className="about">
-          <button onClick={() => setChanges(true)}>Changelog</button>
-          <button onClick={() => void openRepo()}>GitHub</button>
-          <Notice />
-        </section>
-      </Dialog>
-      {changes && <Changelog close={() => setChanges(false)} />}
-    </>
+    <Dialog title="Settings" close={close}>
+      <section>
+        <h3>Style</h3>
+        <div className="looks">
+          {STYLES.map((s) => (
+            <button key={s} aria-pressed={style === s} onClick={() => setStyle(s)}>
+              <Preview style={s} />
+              {NAMES[s]}
+            </button>
+          ))}
+        </div>
+        <h3>Color</h3>
+        <div className="looks">
+          {COLORS.map((c) => (
+            <button key={c} className="color" data-color={c} aria-pressed={color === c} onClick={() => setColor(c)}>
+              <i />
+              {NAMES[c]}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="option">
+        <div>
+          <h3>Show the stash tab</h3>
+          <span className="quiet">Drawn as in the game. Off leaves only the list</span>
+        </div>
+        <div className="switch">
+          {ON_OFF.map((s) => <button key={s} aria-pressed={stash === s} onClick={() => setStash(s)}>{NAMES[s]}</button>)}
+        </div>
+      </section>
+      <section className="option size">
+        <div>
+          <h3>Size</h3>
+          <span className="quiet">Also Ctrl + and Ctrl −</span>
+        </div>
+        <div className="switch">
+          <button aria-label="Smaller" onClick={() => resize(-0.1)}>−</button>
+          <span>{Math.round(size * 100)}%</span>
+          <button aria-label="Larger" onClick={() => resize(0.1)}>+</button>
+        </div>
+      </section>
+      <section>
+        <Notice />
+      </section>
+    </Dialog>
   )
 }

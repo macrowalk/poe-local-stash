@@ -398,38 +398,42 @@ test('a failed look for updates is told quietly and does not stop the app', asyn
 
 const NOTICE = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
 
-test('the version stands by the logo only; Settings has the notice and opens the repo', async () => {
+test('the version stands by the logo only, with a link to the repo; Settings has the notice', async () => {
   let opened = 0
   core(divines(3), { open_repo: () => void opened++ })
   render(<App />)
   expect((await screen.findAllByText(/1\.0\.1/)).length).toBe(1)
   expect(screen.queryByText(NOTICE)).toBeNull()
+  click('GitHub')
+  expect(opened).toBe(1)
   click('Settings')
   expect(screen.getAllByText(/1\.0\.1/).length).toBe(1)
   expect(screen.getByText(NOTICE)).toBeTruthy()
-  click('GitHub')
-  expect(opened).toBe(1)
+  expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /GitHub|Changelog/ })).toBeNull()
 })
 
-test('the first screen has the notice and the version', async () => {
+test('the first screen has the notice, the version and the links', async () => {
   core({ ...divines(3), valuation: null })
   render(<App />)
   expect(await screen.findByText(NOTICE)).toBeTruthy()
   expect(await screen.findByText(/1\.0\.1/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'GitHub' })).toBeTruthy()
+  click('Changelog')
+  expect(screen.getByRole('dialog', { name: 'Changelog' })).toBeTruthy()
 })
 
-test('a narrow window has the version too, once', async () => {
+test('a narrow window has the version and the links too, once', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   core(divines(3))
   render(<App />)
   expect((await screen.findAllByText(/1\.0\.1/)).length).toBe(1)
+  expect(screen.getAllByRole('button', { name: /GitHub|Changelog/ }).length).toBe(2)
 })
 
-test('Settings opens the list of what changed, the newest version first', async () => {
+test('Changelog under the version opens the list of what changed, the newest version first', async () => {
   core(divines(3))
   render(<App />)
   await total('3 divine')
-  click('Settings')
   click('Changelog')
   const dialog = screen.getByRole('dialog', { name: 'Changelog' })
   const versions = [...dialog.querySelectorAll('h3')].map((h) => h.textContent!.split(' ')[0]!)
@@ -441,7 +445,6 @@ test('Settings opens the list of what changed, the newest version first', async 
   expect(items).toContain('Refresh also looks for a new version of the app.')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog', { name: 'Changelog' })).toBeNull()
-  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
 })
 
 test('Refresh also looks for a newer version, and a failed look is forgotten once one succeeds', async () => {

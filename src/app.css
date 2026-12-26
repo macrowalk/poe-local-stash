@@ -12,10 +12,9 @@ button, select { background: var(--control); color: inherit; border: 1px solid v
 button:hover:enabled, select:hover { border-color: var(--edge-hover); }
 button:disabled { opacity: 0.55; }
 kbd { padding: 0 6px; border: 1px solid var(--edge-key); border-radius: 4px; font: inherit; }
-.about { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-.notice { width: 100%; margin: 0; font-size: 12px; }
-.about button { padding: 0; background: none; border: 0; color: var(--quiet); text-decoration: underline; cursor: pointer; }
-.about button:hover { color: var(--text); }
+.notice { margin: 0; font-size: 12px; }
+.links button { padding: 0; background: none; border: 0; color: var(--quiet); text-decoration: underline; cursor: pointer; }
+.links button:hover { color: var(--text); }
 .quiet { color: var(--quiet); }
 .problem { color: var(--problem); }
 .update { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); }
