@@ -17,8 +17,6 @@
   .chart figcaption { padding: 4px 0 0; }
   .won { display: inline; .line { stroke: var(--gain); } .wash { fill: var(--gain); opacity: .22; } }
   .tabs .number { font-weight: 560; color: #fff; }
-  .tabs .age + .number { min-width: 0; }
-  .tabs button .age { display: none; }
   .gained .number { font-size: 18px; font-weight: 620; color: var(--gain); }
   .side .mark { padding: 6px 10px 0; }
 
