@@ -7,6 +7,7 @@ pub mod reader;
 mod stash;
 mod update;
 mod value;
+mod window;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -414,6 +415,16 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Shown::default())
         .on_window_event(move |window, event| {
+            if let (Some(keeper), Some(window)) = (
+                window.try_state::<window::Keeper>(),
+                window.get_webview_window(window.label()),
+            ) {
+                match event {
+                    WindowEvent::Moved(_) | WindowEvent::Resized(_) => keeper.changed(),
+                    WindowEvent::CloseRequested { .. } => keeper.closing(&window),
+                    _ => {}
+                }
+            }
             // Windows tells a minimized window that its size is 0 by 0.
             let WindowEvent::Resized(size) = event else {
                 return;
@@ -426,6 +437,9 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                app.manage(window::Keeper::start(&window, &data_dir(app.handle())?));
+            }
             // After an update the old app may still be closing, and it holds the key until it is gone.
             if let Ok(exe) = std::env::current_exe() {
                 let updated = std::env::args().any(|a| a == update::UPDATED);

@@ -2,6 +2,11 @@
 
 The newest version is at the top. The app offers it to you by itself.
 
+## Next version (not released yet)
+
+- The app opens where you left it: the same place on the screen, the same size, and maximized if it was. If that screen is
+  gone, it opens in the usual place.
+
 ## 1.4.0 (2026-12-27)
 
 - The stash tab is calmer: the slots show only what each stack is worth, with one decimal at most. Point at an item for its
