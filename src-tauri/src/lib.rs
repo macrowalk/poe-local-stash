@@ -109,13 +109,17 @@ const APART_MS: i64 = 600_000;
 /// So many older readings are offered to compare with.
 const MAX_READINGS: usize = 30;
 
-/// The older readings that `now` can be compared with, newest first, each as the number of its last stash. The
-/// reading `now` belongs to is not among them.
-fn readings(dir: &Path, league: &str, now: &stash::Snapshot) -> Result<Vec<i64>, String> {
+/// The number of the last stash of each older reading, newest first. The reading going on now is not among them.
+fn ends(dir: &Path, league: &str) -> Result<Vec<i64>, String> {
     let all = saved(dir, league)?;
     let ends = all.windows(2).filter(|w| w[1] - w[0] >= APART_MS);
+    Ok(ends.map(|w| w[0]).rev().collect())
+}
+
+/// The older readings that `now` can be compared with, newest first.
+fn readings(dir: &Path, league: &str, now: &stash::Snapshot) -> Result<Vec<i64>, String> {
     let mut found = Vec::new();
-    for number in ends.map(|w| w[0]).rev() {
+    for number in ends(dir, league)? {
         if load(dir, league, number)?.is_some_and(|old| value::comparable(&old, now)) {
             found.push(number);
         }
@@ -126,12 +130,40 @@ fn readings(dir: &Path, league: &str, now: &stash::Snapshot) -> Result<Vec<i64>,
     Ok(found)
 }
 
-/// The reading to compare with: the one picked, else the last from before `today`, else the oldest.
-fn baseline(readings: &[i64], picked: Option<i64>, today: i64) -> Option<i64> {
-    picked
-        .filter(|p| readings.contains(p))
-        .or_else(|| readings.iter().copied().find(|r| *r < today))
-        .or(readings.last().copied())
+/// The last reading up to `time` that `now` can be compared with, else the first one after it.
+fn reading_at(
+    dir: &Path,
+    league: &str,
+    now: &stash::Snapshot,
+    time: i64,
+) -> Result<Option<i64>, String> {
+    let (before, after): (Vec<i64>, Vec<i64>) =
+        ends(dir, league)?.into_iter().partition(|n| *n <= time);
+    for number in before.into_iter().chain(after.into_iter().rev()) {
+        if load(dir, league, number)?.is_some_and(|old| value::comparable(&old, now)) {
+            return Ok(Some(number));
+        }
+    }
+    Ok(None)
+}
+
+/// The reading to compare with when none is picked: the last from before `today`, else the oldest.
+fn baseline(readings: &[i64], today: i64) -> Option<i64> {
+    let before = readings.iter().copied().find(|r| *r < today);
+    before.or(readings.last().copied())
+}
+
+/// Keeps the prices with the newest stash when they are of the time it was read, to tell later what they did since.
+fn note_prices(dir: &Path, league: &str, prices: &prices::PriceTable) -> Result<(), String> {
+    match newest(dir, league)? {
+        Some((number, mut stash))
+            if stash.each.is_none() && (prices.fetched_at - stash.taken_at).abs() < APART_MS =>
+        {
+            stash.note_prices(&prices.by_name);
+            write(dir, number, &stash)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Removes the stashes nothing shows any more: a reading is compared with by its last one, so those before it can go.
@@ -188,7 +220,7 @@ async fn saved_leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
     blocking(move || prices::saved_leagues(&dir)).await
 }
 
-/// What the screen shows of a league. The gain is counted from the reading `since`, or else from the last one before
+/// What the screen shows of a league. The gain is counted from the last reading up to the time `since`, or else from the last one before
 /// `today`, the time the player's day began. With `saved` only the prices on disk are used, and it is `None` when there
 /// are none.
 #[tauri::command]
@@ -212,18 +244,31 @@ async fn view(
             prices::load(&dir, &league, &now_ms, &|p, q| prices::http(&dir, p, q))?
         };
         let _one = one_at_a_time();
+        note_prices(&dir, &league, &prices.table)?;
         let now = latest(&dir, &league)?;
         let valuation = now.as_ref().map(|s| value::value(s, &prices.table));
         let history = history::note(&dir, &league, valuation.as_ref(), &prices.table)?;
-        let readings = now
+        let mut readings = now
             .as_ref()
             .map_or(Ok(vec![]), |now| readings(&dir, &league, now))?;
-        let gain = match (now, baseline(&readings, since, today)) {
+        let since = match (&now, since) {
+            (Some(now), Some(time)) => reading_at(&dir, &league, now, time)?,
+            _ => baseline(&readings, today),
+        };
+        // One picked on the chart can be older than those offered.
+        if let Some(since) = since.filter(|s| !readings.contains(s)) {
+            readings.push(since);
+        }
+        let mut gain = match (now, since) {
             (Some(now), Some(since)) => {
                 load(&dir, &league, since)?.map(|old| value::gain(since, &old, &now, &prices.table))
             }
             _ => None,
         };
+        if let Some(gain) = gain.as_mut().filter(|g| g.before.is_none()) {
+            let then = history.iter().rfind(|p| p.from <= gain.since);
+            gain.before = then.map(|p| p.total);
+        }
         Ok(Some(View {
             prices,
             valuation,
@@ -536,13 +581,59 @@ mod tests {
     }
 
     #[test]
-    fn compares_with_the_reading_picked_else_the_last_before_today_else_the_oldest() {
+    fn compares_with_the_last_before_today_else_the_oldest() {
         let all = [50, 40, 30, 20];
-        assert_eq!(baseline(&all, Some(40), 35), Some(40));
-        assert_eq!(baseline(&all, Some(41), 35), Some(30));
-        assert_eq!(baseline(&all, None, 35), Some(30));
-        assert_eq!(baseline(&all, None, 10), Some(20));
-        assert_eq!(baseline(&[], None, 10), None);
+        assert_eq!(baseline(&all, 35), Some(30));
+        assert_eq!(baseline(&all, 10), Some(20));
+        assert_eq!(baseline(&[], 10), None);
+    }
+
+    #[test]
+    fn a_time_picked_on_the_chart_means_the_last_reading_up_to_then() {
+        let dir = disk::TestDir::new("picked-time");
+        for at in [10, 60, 200, 400] {
+            read(&dir.0, at * MIN, "Currency", reader::Count::Exact(1));
+        }
+        let now = shown(&dir.0);
+        let at = |time: i64| reading_at(&dir.0, LEAGUE, &now, time * MIN).unwrap();
+        assert_eq!(at(60), Some(60 * MIN));
+        assert_eq!(at(199), Some(60 * MIN));
+        // Later than all, and before all.
+        assert_eq!(at(400), Some(200 * MIN));
+        assert_eq!(at(1), Some(10 * MIN));
+        // One that cannot be compared gives way to the one before it.
+        let mut other = load(&dir.0, LEAGUE, 200 * MIN).unwrap().unwrap();
+        other.pages[0].slots = 0;
+        write(&dir.0, 200 * MIN, &other).unwrap();
+        assert_eq!(at(300), Some(60 * MIN));
+    }
+
+    fn at_price(each: f64, fetched_at: i64) -> prices::PriceTable {
+        prices::PriceTable {
+            league: LEAGUE.into(),
+            fetched_at,
+            primary: "divine".into(),
+            rates: Default::default(),
+            by_name: [("Divine Orb".to_string(), each)].into(),
+            change: Default::default(),
+            traded: Default::default(),
+            old: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_stash_keeps_the_prices_of_its_time_only() {
+        let dir = disk::TestDir::new("prices-then");
+        let each = |stash: stash::Snapshot| stash.each.map(|e| e["Divine Orb"]);
+        read(&dir.0, 60 * MIN, "Currency", reader::Count::Exact(1));
+        let note = |table| note_prices(&dir.0, LEAGUE, &table).unwrap();
+        note(at_price(9.0, 200 * MIN));
+        assert_eq!(each(shown(&dir.0)), None);
+        note(at_price(2.0, 55 * MIN));
+        note(at_price(3.0, 61 * MIN));
+        assert_eq!(each(shown(&dir.0)), Some(2.0));
+        read(&dir.0, 90 * MIN, "Currency", reader::Count::Exact(1));
+        assert_eq!(each(shown(&dir.0)), None);
     }
 
     #[test]

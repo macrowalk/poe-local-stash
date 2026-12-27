@@ -51,14 +51,22 @@ export type Valuation = {
 type Market = { change: number | null; thin: boolean }
 export type Row = Market & { item: Item; value: number | null }
 /** What came in and went out since an older reading, at the prices of now. */
-export type Gain = { since: number; total: number; rows: (Market & { name: string; count: number; value: number })[] }
+export type Gain = {
+  since: number
+  total: number
+  /** What the whole stash was worth then; null when that is not known. */
+  before: number | null
+  /** What the prices did to the items held then; null when the prices of then are not known. */
+  prices: number | null
+  rows: (Market & { name: string; count: number; value: number })[]
+}
 export type Point = { at: number; total: number }
 
 export const leagues = () => invoke<League[]>('leagues')
 /** The leagues known from before, so it never waits for the internet; empty at the first start. */
 export const savedLeagues = () => invoke<League[]>('saved_leagues')
 const today = () => new Date().setHours(0, 0, 0, 0)
-/** The gain is counted from the reading `since`, or else from the last one before today. */
+/** The gain is counted from the last reading up to the time `since`, or else from the last one before today. */
 export const view = (league: string, since: number | null) =>
   invoke<View>('view', { league, since, today: today(), saved: false })
 /** The same with the saved prices, so it never waits for the internet; null when none are saved. */

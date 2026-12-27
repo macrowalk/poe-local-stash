@@ -1,6 +1,6 @@
 //! What a snapshot is worth at a price table.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -47,6 +47,11 @@ pub struct Gain {
     /// The older reading's number.
     pub since: i64,
     pub total: f64,
+    /// What the whole stash was worth at the older reading.
+    pub before: Option<f64>,
+    /// How much more or less the older reading's items are worth now, on the tabs compared. `None` when the prices of
+    /// then were not kept.
+    pub prices: Option<f64>,
     /// Highest value first, so what went out is last.
     pub rows: Vec<Gained>,
 }
@@ -102,14 +107,20 @@ pub fn gain(since: i64, old: &Snapshot, new: &Snapshot, prices: &PriceTable) -> 
             }
         }
     }
-    for unsure in old.unsure.iter().chain(&new.unsure) {
-        if pages.contains(&unsure.tab.as_str()) {
-            counts.remove(unsure.name.as_str());
-            for choice in &unsure.choices {
-                counts.remove(choice.as_str());
-            }
-        }
-    }
+    let unsure = old.unsure.iter().chain(&new.unsure);
+    let doubtful: BTreeSet<&str> = unsure
+        .filter(|u| pages.contains(&u.tab.as_str()))
+        .flat_map(|u| u.choices.iter().chain([&u.name]))
+        .map(String::as_str)
+        .collect();
+    counts.retain(|name, _| !doubtful.contains(name));
+    let then = |item: &Item| Some(old.each.as_ref()?.get(&item.name)? * f64::from(item.stack));
+    let moved = |item: &Item| {
+        let compared = pages.contains(&item.tab.as_str()) && !doubtful.contains(item.name.as_str());
+        let now = prices.by_name.get(&item.name).filter(|_| compared)?;
+        Some(now * f64::from(item.stack) - then(item)?)
+    };
+    let known = old.each.as_ref();
     let mut rows: Vec<Gained> = counts
         .into_iter()
         .filter(|(_, count)| *count != 0)
@@ -128,6 +139,8 @@ pub fn gain(since: i64, old: &Snapshot, new: &Snapshot, prices: &PriceTable) -> 
     Gain {
         since,
         total: rows.iter().map(|r| r.value).sum(),
+        before: known.map(|_| old.items.iter().filter_map(then).sum()),
+        prices: known.map(|_| old.items.iter().filter_map(moved).sum()),
         rows,
     }
 }
@@ -301,6 +314,34 @@ mod tests {
             want.map(|(n, c, v)| (n.to_string(), c, v))
         );
         assert_eq!(gained(&new, &new), []);
+    }
+
+    #[test]
+    fn a_price_that_moved_is_told_apart_from_what_was_gained() {
+        let mut old = read(
+            None,
+            "Currency",
+            &[("Divine Orb", Exact(5)), ("Omen of Light", Exact(2))],
+        );
+        let new = read(
+            Some(&old),
+            "Currency",
+            &[("Divine Orb", Exact(7)), ("Omen of Light", Exact(1))],
+        );
+        let of = |old: &Snapshot| {
+            let gain = gain(0, old, &new, &prices());
+            (gain.before, gain.total, gain.prices)
+        };
+        assert_eq!(of(&old), (None, -2.0, None));
+        // The omen was 6 then and is 4 now.
+        old.note_prices(&BTreeMap::from([
+            ("Divine Orb".to_string(), 1.0),
+            ("Omen of Light".to_string(), 6.0),
+            ("Example Ring".to_string(), 1.0),
+        ]));
+        assert_eq!(old.each.as_ref().unwrap().len(), 2);
+        assert_eq!(of(&old), (Some(17.0), -2.0, Some(-4.0)));
+        assert_eq!(value(&new, &prices()).total, 17.0 - 2.0 - 4.0);
     }
 
     #[test]

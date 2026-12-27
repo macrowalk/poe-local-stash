@@ -1,5 +1,7 @@
 //! The stash as saved on disk: the pages read so far, and what was on them.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::reader::{Count, Found, Reads, Why};
@@ -22,6 +24,20 @@ pub struct Snapshot {
     /// Items that are there but whose count could not be read. Never valued until the player gives the count.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsure: Vec<Unsure>,
+    /// What one of each item was worth when this was read; `None` when no prices of that time came in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<BTreeMap<String, f64>>,
+}
+
+impl Snapshot {
+    /// Notes the prices of what is in here, also of what an unsure item may turn out to be.
+    pub fn note_prices(&mut self, by_name: &BTreeMap<String, f64>) {
+        let unsure = self.unsure.iter();
+        let unsure = unsure.flat_map(|u| u.choices.iter().chain([&u.name]));
+        let names = self.items.iter().map(|i| &i.name).chain(unsure);
+        let each = names.filter_map(|n| Some((n.clone(), *by_name.get(n)?)));
+        self.each = Some(each.collect());
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -87,7 +103,9 @@ pub fn with_page(before: Option<Snapshot>, league: &str, taken_at: i64, reads: &
         items: Vec::new(),
         pages: Vec::new(),
         unsure: Vec::new(),
+        each: None,
     });
+    snapshot.each = None;
     // The first builds read the Currency page only and did not note it.
     if snapshot.pages.is_empty() && !snapshot.items.is_empty() {
         snapshot.pages.push(PageRead {

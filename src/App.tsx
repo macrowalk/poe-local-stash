@@ -129,17 +129,36 @@ function Tabs({ worth, now, unread, only, pick }: {
   )
 }
 
+/** What the total is made of, seen from an older reading. What is left over comes from tabs not compared, such as new ones. */
+function Parts({ gain, total }: { gain: Gain; total: number }) {
+  if (gain.before === null) return null
+  const other = total - gain.before - gain.total - (gain.prices ?? 0)
+  const part = (name: string, value: string) => <div><dt>{name}</dt><dd className="number">{value}</dd></div>
+  return (
+    <dl className="tip parts">
+      <div className="quiet"><dt>Since {time(gain.since)}</dt></div>
+      {part('Before', amount(gain.before))}
+      {part('Gained', signed(gain.total))}
+      {gain.prices !== null && part('Prices', signed(gain.prices))}
+      {Math.abs(other) >= 0.05 && part(gain.prices === null ? 'Prices and other' : 'Other', signed(other))}
+      {part('Now', amount(total))}
+    </dl>
+  )
+}
+
 /** What was gained and since when. A click shows its items; the list of older readings changes what it is compared with. */
-function Gained({ gain, readings, on, show, since }: {
+function Gained({ gain, total, readings, on, show, since }: {
   gain: Gain
+  total: number
   readings: number[]
   on: boolean
   show: () => void
   since: (reading: number) => void
 }) {
+  const [parts, setParts] = useState(false)
   return (
     <div className="gained tabs">
-      <button aria-pressed={on} onClick={show} title="Items that came in and went out, at the prices of now">
+      <button aria-pressed={on} onClick={show} onPointerEnter={() => setParts(true)} onPointerLeave={() => setParts(false)}>
         <span>Gained</span> <span className="number">{signed(gain.total)}</span>
       </button>
       <label className="quiet">
@@ -148,6 +167,7 @@ function Gained({ gain, readings, on, show, since }: {
           {readings.map((r) => <option key={r} value={r}>{time(r)}</option>)}
         </select>
       </label>
+      {parts && <Parts gain={gain} total={total} />}
     </div>
   )
 }
@@ -292,6 +312,7 @@ export function App() {
   const [settings, setSettings] = useState(false)
   const [changes, setChanges] = useState(false)
   const [hot, setHot] = useState('')
+  const [parts, setParts] = useState(false)
   const [style, setStyle] = useKept('style', STYLES)
   const [color, setColor] = useKept('color', COLORS)
   const [chosen, setChosen] = useKept('view', VIEWS)
@@ -305,7 +326,7 @@ export function App() {
   const asked = useRef(0)
   /** Whether the league shown is more than the start's guess from the saved list. */
   const settled = useRef(false)
-  /** The reading the player chose to count the gain from. */
+  /** The time the player chose to count the gain from. */
   const since = useRef<number | null>(null)
 
   /** The stash shows with the saved prices first, and newer ones follow, unless `savedOnly`. */
@@ -429,6 +450,11 @@ export function App() {
     setChosen(to)
   }
 
+  function count(from: number) {
+    since.current = from
+    void show(league)
+  }
+
   const listed = { worthFirst, hot, point: setHot }
   const heading = places && open && (
     <h2>
@@ -493,28 +519,27 @@ export function App() {
         {table && worth && (
           <>
             <aside className="side">
-              <p className="total">
+              <div className="total" onPointerEnter={() => setParts(true)} onPointerLeave={() => setParts(false)}>
                 <Icon name="Divine Orb" />
                 {amount(worth.total)}{' '}
                 <small>
                   {table.primary}
                   {exalted && <><br />{Math.round(worth.total * exalted).toLocaleString('en-US')} ex</>}
                 </small>
-              </p>
-              {shown.history.length > 1 && <Chart points={shown.history} unit={table.primary} since={gain?.since} />}
+                {parts && gain && <Parts gain={gain} total={worth.total} />}
+              </div>
+              {shown.history.length > 1 && <Chart points={shown.history} unit={table.primary} since={gain?.since} pick={gain ? count : undefined} />}
               {gain && (
                 <Gained
                   gain={gain}
+                  total={worth.total}
                   readings={shown.readings}
                   on={gained}
                   show={() => {
                     glide()
                     setGained(!gained)
                   }}
-                  since={(reading) => {
-                    since.current = reading
-                    void show(league)
-                  }}
+                  since={count}
                 />
               )}
               <Tabs

@@ -431,6 +431,61 @@ test('shows what was gained, its items on a click, and since another reading whe
   expect(screen.getByText('Divine Orb')).toBeTruthy()
 })
 
+/** Two points on the chart, and a gain since the first reading. */
+const grown = (gain: object) => ({
+  ...divines(20),
+  history: [{ at: 1000, total: 10 }, { at: 2000, total: 12 }, { at: 3000, total: 20 }],
+  readings: [2000, 1000],
+  gain: { since: 1000, total: 7, before: 10, prices: -2, rows: [], ...gain },
+})
+const breakdown = () => [...(document.querySelector('.parts')?.children ?? [])].map((row) => row.textContent)
+
+test('pointing at the total or at Gained tells what it is made of', async () => {
+  core(grown({}))
+  render(<App />)
+  const all = await total('20 divine')
+  expect(breakdown()).toEqual([])
+  fireEvent.pointerEnter(all)
+  expect(breakdown().slice(1)).toEqual(['Before10', 'Gained+7', 'Prices−2', 'Other+5', 'Now20'])
+  fireEvent.pointerLeave(all)
+  expect(breakdown()).toEqual([])
+  fireEvent.pointerEnter(screen.getByRole('button', { name: 'Gained +7' }))
+  expect(breakdown()).toHaveLength(6)
+  fireEvent.click(screen.getByRole('button', { name: 'Gained +7' }))
+  expect(screen.getByText('Nothing came in or went out')).toBeTruthy()
+})
+
+test('what is left over is named only when there is some, and with the prices when those of then are not known', async () => {
+  core(grown({ total: 12 }))
+  const first = render(<App />)
+  fireEvent.pointerEnter(await total('20 divine'))
+  expect(breakdown().slice(1)).toEqual(['Before10', 'Gained+12', 'Prices−2', 'Now20'])
+  first.unmount()
+  core(grown({ prices: null }))
+  render(<App />)
+  fireEvent.pointerEnter(await total('20 divine'))
+  expect(breakdown().slice(1)).toEqual(['Before10', 'Gained+7', 'Prices and other+3', 'Now20'])
+})
+
+test('a click on the chart counts the changes since that point', async () => {
+  const asked: unknown[] = []
+  core(null, {
+    view: (args) => {
+      const { saved, since } = args as { saved: boolean; since: number | null }
+      if (saved) return null
+      asked.push(since)
+      return grown(since === 2000 ? { since: 2000, total: 3 } : {})
+    },
+  })
+  render(<App />)
+  const chart = await screen.findByRole('img', { name: /^Value over time/ })
+  chart.getBoundingClientRect = () => ({ left: 0, width: 220 }) as DOMRect
+  fireEvent.click(chart, { clientX: 100 })
+  expect(await screen.findByRole('button', { name: 'Gained +3' })).toBeTruthy()
+  expect(asked).toEqual([null, 2000])
+  expect(screen.getByLabelText<HTMLSelectElement>('Gained since').value).toBe('2000')
+})
+
 test('says so when the key cannot be used', async () => {
   core(divines(1), {
     read_key: () => {

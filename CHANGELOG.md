@@ -8,6 +8,9 @@ The newest version is at the top. The app offers it to you by itself.
   count and exact value, or turn the counts on in *Settings*.
 - *Hide values under* in *Settings*: you pick the value under which items are folded in the list and show no value in the
   stash tab. It starts at 0.1 divine, and 0 hides nothing.
+- Click the chart to pick the day *Gained* counts from. A dashed line marks it.
+- Point at the total or at *Gained* to see what it is made of: what you had, what you gained and what prices did. Prices stand
+  apart only when counted from a reading made with this version or a later one.
 - F9 shows the tab at once and no longer waits for new prices. They follow when they are in.
 - The app opens at once with your stash and the last prices, and so does another league you pick. New prices follow.
 - The app keeps far fewer files on your PC. Your chart and *Gained* stay as they are.

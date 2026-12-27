@@ -17,7 +17,7 @@
   .chart figcaption { padding: 4px 0 0; }
   .won { display: inline; .line { stroke: var(--gain); } .wash { fill: var(--gain); opacity: .22; } }
   .tabs .number { font-weight: 560; color: #fff; }
-  .gained .number { font-size: 18px; font-weight: 620; color: var(--gain); }
+  .gained button .number { font-size: 18px; font-weight: 620; color: var(--gain); }
   .side .mark { padding: 6px 10px 0; }
 
   .pane.both { grid-template-columns: minmax(0, 1.4fr) minmax(388px, 1fr); }
@@ -43,7 +43,7 @@
     .side .total { margin: 0 0 4px; font-size: 42px; }
     .chart { margin: 8px 0; }
     .side .tabs > button { font-size: 13px; }
-    .gained .number { font-size: 13px; }
+    .gained button .number { font-size: 13px; }
     .list { --grow: .35; }
     .stash { margin: 0 14px; }
   }
