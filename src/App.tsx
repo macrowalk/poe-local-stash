@@ -310,6 +310,7 @@ export function App() {
   const [shown, setShown] = useState<View | null>(null)
   const [problem, setProblem] = useState('')
   const [key, setKey] = useState(() => localStorage.getItem('key') ?? 'F9')
+  const [keyName, setKeyName] = useState(key)
   const [keyWorks, setKeyWorks] = useState(false)
   const [keyProblem, setKeyProblem] = useState('')
   const [only, setOnly] = useState('Currency')
@@ -385,9 +386,10 @@ export function App() {
   /** Takes the key the app has, at the start and after another one was not taken. */
   async function holdKey(name: string) {
     try {
-      await takeKey(name)
-      setKeyWorks(true)
-      setKeyProblem('')
+      const taken = await takeKey(name)
+      setKeyName(taken.name)
+      setKeyWorks(!taken.problem)
+      setKeyProblem(taken.problem ?? '')
     } catch (e) {
       setKeyWorks(false)
       setKeyProblem(String(e))
@@ -396,14 +398,14 @@ export function App() {
 
   /** Changes the key and keeps it. Returns why not, and then the old key is back. */
   async function changeKey(to: string) {
-    try {
-      await takeKey(to)
-    } catch (e) {
+    const taken = await takeKey(to).catch((e) => ({ name: '', problem: String(e) }))
+    if (taken.problem) {
       await holdKey(key)
-      return String(e)
+      return taken.problem
     }
     localStorage.setItem('key', to)
     setKey(to)
+    setKeyName(taken.name)
     setKeyWorks(true)
     setKeyProblem('')
     return ''
@@ -501,8 +503,8 @@ export function App() {
   return (
     <main>
       <header>
-        {keyProblem && <button className="key problem" title={keyProblem} onClick={() => setSettings(true)}><kbd>{key}</kbd> cannot be used</button>}
-        {keyWorks && !(narrow && switched) && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
+        {keyProblem && <button className="key problem" title={keyProblem} onClick={() => setSettings(true)}><kbd>{keyName}</kbd> cannot be used</button>}
+        {keyWorks && !(narrow && switched) && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{keyName}</kbd> Read tab</span>}
         {switched && (
           <span className="switch">
             {VIEWS.filter((v) => !narrow || v !== 'both').map((v) => (
@@ -544,7 +546,7 @@ export function App() {
             <ol>
               <li>Open your stash in Path of Exile 2</li>
               <li>Click a tab, such as Currency</li>
-              <li>Press <kbd>{key}</kbd></li>
+              <li>Press <kbd>{keyName}</kbd></li>
             </ol>
             <p className="quiet">Tabs it can read: {shown.readable.join(', ')}</p>
             <p className="quiet">The game window must be 900 to 2880 pixels high, 1080p for example.</p>
@@ -642,7 +644,7 @@ export function App() {
       {changes && <Changelog close={() => setChanges(false)} />}
       {settings && (
         <Settings
-          keyName={key}
+          keyName={keyName}
           keyProblem={keyProblem}
           letGo={() => void takeKey(null)}
           holdKey={() => void holdKey(key)}

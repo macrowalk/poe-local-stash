@@ -27,7 +27,7 @@ function core(view: unknown, more: Answers = {}) {
     leagues: () => [{ id: 'Standard', name: 'Standard' }],
     saved_leagues: () => [],
     view: () => view,
-    take_key: () => null,
+    take_key: (args) => ({ name: (args as { key: string | null }).key ?? '', problem: null }),
     check_update: () => null,
     version: () => '1.0.1',
     ...more,
@@ -519,9 +519,7 @@ test('a click on the chart counts the changes since that point', async () => {
 test('a key that cannot be used stays in its corner and says so, with the reason in its tip', async () => {
   const why = 'F9 cannot be used, another program may have it: Hot key is already registered. (0x80070581)'
   core(divines(1), {
-    take_key: () => {
-      throw why
-    },
+    take_key: () => ({ name: 'F9', problem: why }),
   })
   render(<App />)
   const key = await screen.findByTitle(why)
@@ -538,9 +536,12 @@ function keys(taken: string[] = []) {
   const take_key = (args: unknown) => {
     const { key } = args as { key: string | null }
     held.push(null)
-    if (key && taken.includes(key)) throw `${key} is used by another program`
+    // The app's core names a symbol after the player's keyboard, here a German one.
+    const name = (key ?? '').replace('Key192', 'Ö')
+    if (key && taken.includes(key)) return { name, problem: `${name} is used by another program` }
+    if (key === 'Key192') throw `${name} needs Ctrl or Alt`
     held.push(key)
-    return null
+    return { name, problem: null }
   }
   return { take_key, now: () => held.at(-1) }
 }
@@ -582,6 +583,25 @@ test('a new key that is taken says so and leaves the old one at work', async () 
   expect(keyButton().textContent).toBe('F9')
   expect(windows.now()).toBe('F9')
   expect(localStorage.getItem('key')).toBeNull()
+})
+
+test('a symbol is shown as on the keyboard of the player, now and at the next start', async () => {
+  const windows = keys()
+  core(divines(1), { take_key: windows.take_key })
+  const first = render(<App />)
+  await screen.findByText(/Read tab/)
+  click('Settings')
+  await act(async () => void fireEvent.click(keyButton()))
+  await press(192, { key: 'ö' })
+  expect(screen.getByText('Ö needs Ctrl or Alt')).toBeTruthy()
+  expect(windows.now()).toBe('F9')
+  await act(async () => void fireEvent.click(keyButton()))
+  await press(192, { key: 'ö', ctrlKey: true })
+  expect(windows.now()).toBe('Ctrl+Key192')
+  expect(keyButton().textContent).toBe('Ctrl+Ö')
+  first.unmount()
+  render(<App />)
+  expect((await screen.findByTitle(/^Reads the stash tab/)).textContent).toBe('Ctrl+Ö Read tab')
 })
 
 test('Escape, leaving the window or closing Settings keeps the old key', async () => {

@@ -1,10 +1,11 @@
 //! The game's window on Windows: the key that asks for a reading, and one picture for each press of it.
 //! The app sends nothing to the game: no key, no mouse move.
 
-/// A key with what is held down with it, as the player reads it: "F9", "Ctrl+Shift+G".
+/// A key with what is held down with it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Key {
-    name: String,
+    /// As the player reads it: "F9", "Ctrl+Shift+G", "Ctrl+[".
+    pub name: String,
     /// The number Windows knows the key by.
     code: u32,
     ctrl: bool,
@@ -12,41 +13,116 @@ pub struct Key {
     shift: bool,
 }
 
+/// What a key types on the player's keyboard.
+#[derive(Clone, Copy)]
+struct Typed {
+    sign: char,
+    /// It waits for a letter to go on, such as ` for à.
+    waits: bool,
+}
+
 impl Key {
+    /// Reads "F9", "Ctrl+Shift+G" or, for a key whose sign differs from keyboard to keyboard, its number: "Ctrl+Key219".
+    pub fn parse(text: &str) -> Result<Self, String> {
+        Self::on(typed, text)
+    }
+
     /// Only keys that do not get in the way: while the app runs, no other program gets this key.
-    pub fn parse(name: &str) -> Result<Self, String> {
-        const RULE: &str = "Use F1 to F11, or a letter or number with Ctrl or Alt";
-        let mut key = Key {
-            name: name.into(),
-            code: 0,
-            ctrl: false,
-            alt: false,
-            shift: false,
-        };
-        let mut parts: Vec<&str> = name.split('+').collect();
+    fn on(keyboard: impl Fn(u32) -> Option<Typed>, text: &str) -> Result<Self, String> {
+        const NO: &str = "This key cannot be used. F1 to F11 always can";
+        let (mut ctrl, mut alt, mut shift) = (false, false, false);
+        let mut parts: Vec<&str> = text.split('+').collect();
         let last = parts.pop().unwrap_or_default();
         for held in parts {
             match held {
-                "Ctrl" => key.ctrl = true,
-                "Alt" => key.alt = true,
-                "Shift" => key.shift = true,
-                _ => return Err(RULE.into()),
+                "Ctrl" => ctrl = true,
+                "Alt" => alt = true,
+                "Shift" => shift = true,
+                _ => return Err(NO.into()),
             }
         }
-        key.code = match (
-            last.as_bytes(),
-            last.strip_prefix('F').map(str::parse::<u32>),
-        ) {
-            // F12 belongs to Windows.
-            (_, Some(Ok(n @ 1..=11))) => 0x6F + n,
-            (&[c @ (b'A'..=b'Z' | b'0'..=b'9')], _) if key.ctrl || key.alt => c.into(),
-            _ => return Err(RULE.into()),
+        let number = |start| last.strip_prefix(start).and_then(|n| n.parse::<u32>().ok());
+        let code = match (last.as_bytes(), number("F"), number("Key")) {
+            (&[c @ (b'A'..=b'Z' | b'0'..=b'9')], ..) => c.into(),
+            (_, Some(n @ 1..=24), _) => 0x6F + n,
+            (_, _, Some(n)) => n,
+            _ => return Err(NO.into()),
         };
-        if key.alt && last == "F4" {
+        // Its own name, and whether it can be used with nothing held.
+        let (own, alone) = match code {
+            0x21 => ("Page Up".into(), true),
+            0x22 => ("Page Down".into(), true),
+            0x23 => ("End".into(), true),
+            0x24 => ("Home".into(), true),
+            0x2D => ("Insert".into(), true),
+            0x60..=0x69 => (format!("Num {}", code - 0x60), true),
+            0x6A => ("Num *".into(), true),
+            0x6B => ("Num +".into(), true),
+            0x6D => ("Num -".into(), true),
+            0x6E => ("Num .".into(), true),
+            0x6F => ("Num /".into(), true),
+            // F12 belongs to Windows.
+            0x70..=0x7A => (format!("F{}", code - 0x6F), true),
+            0x30..=0x39 | 0x41..=0x5A => (char::from(code as u8).into(), false),
+            // The keys with signs, which are letters on some keyboards.
+            0xBA..=0xC0 | 0xDB..=0xDF | 0xE2 => {
+                let typed = keyboard(code).ok_or(NO)?;
+                (typed.sign.into(), typed.sign == '`' && !typed.waits)
+            }
+            _ => return Err(NO.into()),
+        };
+        let mut name = String::new();
+        for (held, text) in [(ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Shift+")] {
+            if held {
+                name += text;
+            }
+        }
+        name += &own;
+        if !(alone || ctrl || alt) {
+            return Err(format!("{name} needs Ctrl or Alt"));
+        }
+        if alt && own == "F4" {
             return Err("Windows closes programs with Alt+F4".into());
         }
-        Ok(key)
+        // The same keys as in zoom.ts.
+        let sizes = ["+", "=", "-", "0", "Num +", "Num -", "Num 0"];
+        if ctrl && !alt && sizes.contains(&own.as_str()) {
+            return Err(format!("{name} changes the size of the app"));
+        }
+        Ok(Key {
+            name,
+            code,
+            ctrl,
+            alt,
+            shift,
+        })
     }
+}
+
+#[cfg(windows)]
+fn typed(code: u32) -> Option<Typed> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VK_TO_CHAR};
+    // SAFETY: a plain call. The highest bit marks a sign that waits for a letter.
+    let found = unsafe { MapVirtualKeyW(code, MAPVK_VK_TO_CHAR) };
+    let sign = char::from_u32(found & 0xFFFF).filter(|c| !c.is_control())?;
+    Some(Typed {
+        sign,
+        waits: found >> 31 == 1,
+    })
+}
+
+/// A US keyboard.
+#[cfg(not(windows))]
+fn typed(code: u32) -> Option<Typed> {
+    let sign = match code {
+        0xBA..=0xC0 => b";=,-./`"[code as usize - 0xBA],
+        0xDB..=0xDE => b"[\\]'"[code as usize - 0xDB],
+        _ => return None,
+    };
+    Some(Typed {
+        sign: sign.into(),
+        waits: false,
+    })
 }
 
 /// The game's client area, 8-bit red, green, blue.
@@ -259,45 +335,89 @@ mod on_windows {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
-    use super::Key;
+    use super::{Key, Typed};
 
     #[test]
-    fn a_key_is_known_by_its_name() {
-        let is = |name: &str, code, held: (bool, bool, bool)| {
-            let key = Key::parse(name).unwrap();
-            assert_eq!((key.code, (key.ctrl, key.alt, key.shift)), (code, held));
+    fn a_key_is_known_by_its_text() {
+        let is = |text: &str, name: &str, code, held: (bool, bool, bool)| {
+            let key = Key::parse(text).unwrap();
             assert_eq!(key.name, name);
+            assert_eq!((key.code, (key.ctrl, key.alt, key.shift)), (code, held));
         };
-        is("F1", 0x70, (false, false, false));
-        is("F9", 0x78, (false, false, false));
-        is("F11", 0x7A, (false, false, false));
-        is("Shift+F5", 0x74, (false, false, true));
-        is("Ctrl+Shift+G", 0x47, (true, false, true));
-        is("Alt+5", 0x35, (false, true, false));
+        let none = (false, false, false);
+        is("F1", "F1", 0x70, none);
+        is("F9", "F9", 0x78, none);
+        is("F11", "F11", 0x7A, none);
+        is("Shift+F5", "Shift+F5", 0x74, (false, false, true));
+        is("Ctrl+Shift+G", "Ctrl+Shift+G", 0x47, (true, false, true));
+        is("Alt+5", "Alt+5", 0x35, (false, true, false));
+        is("Key192", "`", 0xC0, none);
+        is("Ctrl+Key219", "Ctrl+[", 0xDB, (true, false, false));
+        is("Alt+Key189", "Alt+-", 0xBD, (false, true, false));
+        is("Key45", "Insert", 0x2D, none);
+        is("Key33", "Page Up", 0x21, none);
+        is("Key101", "Num 5", 0x65, none);
+        is("Key107", "Num +", 0x6B, none);
     }
 
     #[test]
-    fn keys_that_get_in_the_way_are_refused() {
-        for name in [
-            "G",
-            "Shift+G",
-            "5",
+    fn keys_that_get_in_the_way_are_refused_with_the_reason() {
+        let why = |text: &str| Key::parse(text).expect_err(text);
+        for text in ["G", "F", "Shift+G", "5", "Key189", "Shift+Key219"] {
+            assert!(why(text).ends_with("needs Ctrl or Alt"), "{text}");
+        }
+        for text in [
+            "Ctrl+Key187",
+            "Ctrl+Key189",
+            "Ctrl+Shift+Key187",
+            "Ctrl+0",
+            "Ctrl+Key107",
+            "Ctrl+Key109",
+            "Ctrl+Key96",
+        ] {
+            assert!(why(text).ends_with("changes the size of the app"), "{text}");
+        }
+        assert!(why("Alt+F4").contains("closes programs"));
+        // Enter, Escape, Space, Delete and the Windows key among them.
+        for text in [
             "F0",
             "F12",
             "Ctrl+F12",
             "F13",
-            "F",
-            "Alt+F4",
             "Win+G",
-            "Ctrl+Space",
+            "Key13",
+            "Key27",
+            "Ctrl+Key32",
+            "Key46",
+            "Ctrl+Key91",
+            "Key0",
+            "Key",
             "Ctrl++",
             "Ctrl",
             "Ctrl+g",
             "",
         ] {
-            assert!(Key::parse(name).is_err(), "{name}");
+            assert!(why(text).starts_with("This key cannot be used"), "{text}");
         }
+    }
+
+    #[test]
+    fn a_sign_alone_is_only_the_backtick_that_types_nothing_else() {
+        let on = |sign, waits| Key::on(move |_| Some(Typed { sign, waits }), "Key192");
+        assert!(on('`', false).is_ok());
+        assert!(on('`', true).is_err());
+        assert_eq!(on('Ö', false).unwrap_err(), "Ö needs Ctrl or Alt");
+        let german = Key::on(
+            |_| {
+                Some(Typed {
+                    sign: 'Ö',
+                    waits: false,
+                })
+            },
+            "Ctrl+Key192",
+        );
+        assert_eq!(german.unwrap().name, "Ctrl+Ö");
     }
 }

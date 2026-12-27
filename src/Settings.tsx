@@ -79,7 +79,7 @@ const HELD = ['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']
 function named(e: KeyboardEvent) {
   // Windows takes a key by this number, which follows the keyboard's language; `code` does not.
   const n = e.keyCode
-  const key = n >= 112 && n <= 135 ? `F${n - 111}` : (n >= 65 && n <= 90) || (n >= 48 && n <= 57) ? String.fromCharCode(n) : e.key
+  const key = n >= 112 && n <= 135 ? `F${n - 111}` : (n >= 65 && n <= 90) || (n >= 48 && n <= 57) ? String.fromCharCode(n) : `Key${n}`
   return [e.metaKey && 'Win', e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', key].filter(Boolean).join('+')
 }
 

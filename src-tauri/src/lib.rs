@@ -37,6 +37,14 @@ struct Shown(Mutex<String>);
 /// What holds the key that reads the stash, or why nothing can.
 struct ReadKey(Result<game::Keys, String>);
 
+#[derive(Serialize)]
+struct Taken {
+    /// The key as the player reads it.
+    name: String,
+    /// Why the key is not held.
+    problem: Option<String>,
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -298,9 +306,17 @@ async fn fill_count(
 }
 
 #[tauri::command]
-fn take_key(keys: State<ReadKey>, key: Option<String>) -> Result<(), String> {
+fn take_key(keys: State<ReadKey>, key: Option<String>) -> Result<Taken, String> {
     let key = key.as_deref().map(game::Key::parse).transpose()?;
-    keys.0.as_ref().map_err(String::clone)?.take(key)
+    let name = key.as_ref().map(|k| k.name.clone()).unwrap_or_default();
+    let taken = match &keys.0 {
+        Ok(keys) => keys.take(key),
+        Err(why) => Err(why.clone()),
+    };
+    Ok(Taken {
+        name,
+        problem: taken.err(),
+    })
 }
 
 #[tauri::command]

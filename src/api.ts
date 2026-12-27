@@ -74,8 +74,9 @@ export const savedView = (league: string, since: number | null) =>
   invoke<View | null>('view', { league, since, today: today(), saved: true })
 export const fillCount = (league: string, takenAt: number, answer: Answer) =>
   invoke<void>('fill_count', { league, takenAt, answer })
-/** Makes this the key that reads the stash, in place of the one before; null for none. Fails with the reason, and then there is none. */
-export const takeKey = (key: string | null) => invoke<void>('take_key', { key })
+/** Makes this the key that reads the stash, in place of the one before; null for none. With a problem there is none. Fails when it is no key to use.
+    The name is what the player's keyboard has on it. */
+export const takeKey = (key: string | null) => invoke<{ name: string; problem: string | null }>('take_key', { key })
 export const version = () => invoke<string>('version')
 /** Opens the app's GitHub page in the browser. */
 export const openRepo = () => invoke<void>('open_repo')
