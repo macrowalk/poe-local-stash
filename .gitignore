@@ -5,7 +5,7 @@ dist/
 target/
 *.log
 .vite-cache/
-src-tauri/gen/
+app/src-tauri/gen/
 *.tsbuildinfo
 # Browser network exports hold login cookies.
 *.har

@@ -7,6 +7,6 @@ export default defineConfig({
   cacheDir: '.vite-cache',
   test: {
     environment: 'jsdom',
-    exclude: ['**/node_modules/**', '**/dist/**', '.claude/worktrees/**', '.scratch/**'],
+    exclude: ['**/node_modules/**', '**/dist/**'],
   },
 })

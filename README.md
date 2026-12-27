@@ -24,7 +24,7 @@ Free, no login, nothing to install. Works with the game at 1080p, 1440p and othe
 
 Press F9 with this open:
 
-<img src="fixtures/screens/currency-2.png" alt="A Currency stash tab in the game" width="600"/>
+<img src="app/fixtures/screens/currency-2.png" alt="A Currency stash tab in the game" width="600"/>
 
 and you get this:
 
@@ -66,7 +66,7 @@ top in orange and leaves it out of the total until you answer.
 ### It keeps itself up to date
 
 When there is a new version, an *Update* button appears. One click and the app restarts as the new one, with everything you
-had. See [what changed](CHANGELOG.md) in each version.
+had. See [what changed](app/CHANGELOG.md) in each version.
 
 Want new things sooner? Turn on *Early versions* in *Settings*. You then get unfinished builds too, which can have mistakes.
 
@@ -101,4 +101,4 @@ game screenshots belong to Grinding Gear Games and aren't covered, and the font 
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
-<sub>Want to change the app yourself? See [how to build it](BUILDING.md).</sub>
+<sub>Want to change the app yourself? See [how to build it](app/BUILDING.md).</sub>

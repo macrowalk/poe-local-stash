@@ -1,10 +1,11 @@
 # Building PoE Local Stash
 
-You only need this to change the app. To use it, get the ready-made one from the [front page](README.md).
+You only need this to change the app. To use it, get the ready-made one from the [front page](../README.md).
 
-It is a Tauri app: Rust in `src-tauri/`, React in `src/`.
+It is a Tauri app: Rust in `src-tauri/`, React in `src/`. Everything here is run from this folder, `app/`.
 
 ```bash
+cd app
 npm install
 npm run tauri dev      # the app
 npm test               # the screens
