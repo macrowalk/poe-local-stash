@@ -87,6 +87,11 @@ not get that price for all of it.
 **Something is wrong or missing?** [Tell me here](https://github.com/macrowalk/poe-local-stash/issues). You need a free
 GitHub account for that.
 
+## License
+
+[MIT](LICENSE): do what you like with the code, as long as my name and the license text stay with it. The item pictures and
+game screenshots belong to Grinding Gear Games and aren't covered, and the font has [its own license](src/fonts/OFL.txt).
+
 ---
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

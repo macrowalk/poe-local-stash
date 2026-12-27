@@ -4,6 +4,7 @@ name = "poe-local-stash"
 version = "1.4.0-dev.2"
 edition = "2021"
 publish = false
+license = "MIT"
 description = "A local wealth tracker for a Path of Exile 2 stash"
 
 [lib]
