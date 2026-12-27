@@ -11,6 +11,7 @@ export const signed = (n: number, write = amount) => {
   return (text === '0' ? '' : n > 0 ? '+' : '−') + text
 }
 export const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+export const hour = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 export const time = (ms: number) =>
   new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 

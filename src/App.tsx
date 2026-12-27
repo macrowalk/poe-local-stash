@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, savedLeagues, savedView, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Changelog } from './Changelog.tsx'
 import { Chart } from './Chart.tsx'
-import { age, amount, signed, time, whole } from './format.ts'
+import { age, amount, day, hour, signed, time, whole } from './format.ts'
 import { Icon } from './Icon.tsx'
 import { useGlide, useKept, useLimit, useNarrow, useNow } from './screen.ts'
 import { Mark, Notice } from './About.tsx'
@@ -146,29 +146,35 @@ function Parts({ gain, total }: { gain: Gain; total: number }) {
   )
 }
 
-/** What was gained and since when. A click shows its items; the list of older readings changes what it is compared with. */
-function Gained({ gain, total, readings, on, show, since }: {
+/** What was gained and since when, beside the total. A click on it shows its items; one on the day picks another reading. */
+function Gained({ gain, now, readings, on, show, since }: {
   gain: Gain
-  total: number
+  now: number
   readings: number[]
   on: boolean
   show: () => void
   since: (reading: number) => void
 }) {
-  const [parts, setParts] = useState(false)
+  const text = signed(gain.total)
+  const plain = text === '0'
   return (
-    <div className="gained tabs">
-      <button aria-pressed={on} onClick={show} onPointerEnter={() => setParts(true)} onPointerLeave={() => setParts(false)}>
-        <span>Gained</span> <span className="number">{signed(gain.total)}</span>
+    <span className="gained">
+      <button
+        className={plain ? 'number quiet' : gain.total < 0 ? 'number down' : 'number'}
+        aria-label={`Gained ${text}`}
+        aria-pressed={on}
+        onClick={show}
+      >
+        {plain ? '+0' : text}
       </button>
-      <label className="quiet">
-        since{' '}
+      {/* The list lies unseen over the day, which is short; its lines have the time too. */}
+      <label>
+        since <span>{day(gain.since) === day(now) ? hour(gain.since) : day(gain.since)}</span>
         <select aria-label="Gained since" value={gain.since} onChange={(e) => since(Number(e.target.value))}>
           {readings.map((r) => <option key={r} value={r}>{time(r)}</option>)}
         </select>
       </label>
-      {parts && <Parts gain={gain} total={total} />}
-    </div>
+    </span>
   )
 }
 
@@ -519,29 +525,35 @@ export function App() {
         {table && worth && (
           <>
             <aside className="side">
-              <div className="total" onPointerEnter={() => setParts(true)} onPointerLeave={() => setParts(false)}>
+              <div
+                className={worth.total >= 10_000 || worth.total < 1 ? 'total below' : worth.total >= 1000 ? 'total long' : 'total'}
+                onPointerEnter={() => setParts(true)}
+                onPointerLeave={() => setParts(false)}
+              >
                 <Icon name="Divine Orb" />
                 {amount(worth.total)}{' '}
-                <small>
-                  {table.primary}
-                  {exalted && <><br />{Math.round(worth.total * exalted).toLocaleString('en-US')} ex</>}
-                </small>
+                {(!gain || (exalted && worth.total < 1)) && (
+                  <small>
+                    {!gain && table.primary}
+                    {exalted && worth.total < 1 && <>{!gain && <br />}{whole(worth.total * exalted)} ex</>}
+                  </small>
+                )}
+                {gain && (
+                  <Gained
+                    gain={gain}
+                    now={now}
+                    readings={shown.readings}
+                    on={gained}
+                    show={() => {
+                      glide()
+                      setGained(!gained)
+                    }}
+                    since={count}
+                  />
+                )}
                 {parts && gain && <Parts gain={gain} total={worth.total} />}
               </div>
               {shown.history.length > 1 && <Chart points={shown.history} unit={table.primary} since={gain?.since} pick={gain ? count : undefined} />}
-              {gain && (
-                <Gained
-                  gain={gain}
-                  total={worth.total}
-                  readings={shown.readings}
-                  on={gained}
-                  show={() => {
-                    glide()
-                    setGained(!gained)
-                  }}
-                  since={count}
-                />
-              )}
               <Tabs
                 worth={worth}
                 now={now}

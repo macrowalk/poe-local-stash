@@ -67,7 +67,7 @@ const divines = (stack: number, unsure: unknown[] = []) => ({
 
 /** Waits for the total to start with this text. */
 const total = (text: string) =>
-  screen.findByText((_, el) => el?.className === 'total' && el.textContent!.startsWith(text))
+  screen.findByText((_, el) => !!el?.classList.contains('total') && el.textContent!.startsWith(text))
 
 test('shows the total and marks an item with no price', async () => {
   core({
@@ -440,17 +440,15 @@ const grown = (gain: object) => ({
 })
 const breakdown = () => [...(document.querySelector('.parts')?.children ?? [])].map((row) => row.textContent)
 
-test('pointing at the total or at Gained tells what it is made of', async () => {
+test('pointing at the total tells what it is made of', async () => {
   core(grown({}))
   render(<App />)
-  const all = await total('20 divine')
+  const all = await total('20')
   expect(breakdown()).toEqual([])
   fireEvent.pointerEnter(all)
   expect(breakdown().slice(1)).toEqual(['Before10', 'Gained+7', 'Prices−2', 'Other+5', 'Now20'])
   fireEvent.pointerLeave(all)
   expect(breakdown()).toEqual([])
-  fireEvent.pointerEnter(screen.getByRole('button', { name: 'Gained +7' }))
-  expect(breakdown()).toHaveLength(6)
   fireEvent.click(screen.getByRole('button', { name: 'Gained +7' }))
   expect(screen.getByText('Nothing came in or went out')).toBeTruthy()
 })
@@ -458,13 +456,45 @@ test('pointing at the total or at Gained tells what it is made of', async () => 
 test('what is left over is named only when there is some, and with the prices when those of then are not known', async () => {
   core(grown({ total: 12 }))
   const first = render(<App />)
-  fireEvent.pointerEnter(await total('20 divine'))
+  fireEvent.pointerEnter(await total('20'))
   expect(breakdown().slice(1)).toEqual(['Before10', 'Gained+12', 'Prices−2', 'Now20'])
   first.unmount()
   core(grown({ prices: null }))
   render(<App />)
-  fireEvent.pointerEnter(await total('20 divine'))
+  fireEvent.pointerEnter(await total('20'))
   expect(breakdown().slice(1)).toEqual(['Before10', 'Gained+7', 'Prices and other+3', 'Now20'])
+})
+
+test('what was gained stands by the total with its day, or its time when that is today; a loss looks like one', async () => {
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const from = (since: number, total: number) => ({ ...grown({ since, total }), readings: [since] })
+  const shown = () => screen.getByRole('button', { name: /^Gained/ })
+  const since = () => screen.getByLabelText('Gained since').parentElement!.querySelector('span')!.textContent
+  core(from(new Date(2020, 0, 5, 19, 57).getTime(), 7))
+  const first = render(<App />)
+  await total('20 +7')
+  expect(since()).toBe('Jan 5')
+  expect(shown().className).not.toMatch(/down/)
+  first.unmount()
+  core(from(start.getTime(), -7))
+  render(<App />)
+  await total('20 −7')
+  expect(since()).toBe('12:00 AM')
+  expect(shown().className).toMatch(/down/)
+})
+
+test('a stash worth less than one divine is told in exalted too, a richer one is not', async () => {
+  const rich = (value: number) => ({ ...divines(value), prices: { ...prices, table: { ...prices.table, rates: { exalted: 300 } } } })
+  core(rich(0.4))
+  const first = render(<App />)
+  await total('0.4 divine')
+  expect(screen.getByText(/120 ex/)).toBeTruthy()
+  first.unmount()
+  core(rich(3))
+  render(<App />)
+  await total('3 divine')
+  expect(screen.queryByText(/ ex$/)).toBeNull()
 })
 
 test('a click on the chart counts the changes since that point', async () => {
@@ -797,7 +827,7 @@ test('the view is side by side, the list or the stash tab, and the choice is kep
 test('the view buttons are gone on All items and Gained, and the chosen view is back on a tab', async () => {
   core({ ...divines(3), readings: [2000], gain: { since: 2000, total: 0, rows: [] } })
   render(<App />)
-  await total('3 divine')
+  await total('3 +0')
   click('Stash tab')
   const buttons = () => ['Side by side', 'List', 'Stash tab'].filter((name) => screen.queryByRole('button', { name }))
   const all = ['Side by side', 'List', 'Stash tab']

@@ -11,13 +11,13 @@
 
   .side { width: 276px; padding: 14px 12px 8px 10px; }
   .side .total { column-gap: 10px; margin: 0 10px; font-size: 42px; font-weight: 560; letter-spacing: -.03em; line-height: 1; color: #f4f5f0; }
+  .side .total.long { font-size: 30px; }
   .total small { font-size: 12.5px; letter-spacing: 0; line-height: 1.35; }
   .total .icon { width: 34px; height: 34px; }
   .chart { margin: 12px 10px 8px; }
   .chart figcaption { padding: 4px 0 0; }
   .won { display: inline; .line { stroke: var(--gain); } .wash { fill: var(--gain); opacity: .22; } }
   .tabs .number { font-weight: 560; color: #fff; }
-  .gained button .number { font-size: 18px; font-weight: 620; color: var(--gain); }
   .side .mark { padding: 6px 10px 0; }
 
   .pane.both { grid-template-columns: minmax(0, 1.4fr) minmax(388px, 1fr); }
@@ -43,7 +43,6 @@
     .side .total { margin: 0 0 4px; font-size: 42px; }
     .chart { margin: 8px 0; }
     .side .tabs > button { font-size: 13px; }
-    .gained button .number { font-size: 13px; }
     .list { --grow: .35; }
     .stash { margin: 0 14px; }
   }
