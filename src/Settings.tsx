@@ -171,7 +171,7 @@ function Limit({ limit, setLimit, unit }: { limit: number; setLimit: (to: number
   )
 }
 
-export function Settings({ style, setStyle, color, setColor, stash, setStash, counts, setCounts, limit, setLimit, unit, size, resize, close, ...key }: KeyChoice & {
+export function Settings({ style, setStyle, color, setColor, stash, setStash, counts, setCounts, limit, setLimit, unit, early, setEarly, size, resize, close, ...key }: KeyChoice & {
   style: Style
   setStyle: (style: Style) => void
   color: Color
@@ -186,6 +186,9 @@ export function Settings({ style, setStyle, color, setColor, stash, setStash, co
   setLimit: (limit: number) => void
   /** The currency of the limit. */
   unit: string
+  /** Whether unfinished builds are offered as updates. */
+  early: OnOff
+  setEarly: (early: OnOff) => void
   size: number
   resize: (by: number) => void
   close: () => void
@@ -229,6 +232,7 @@ export function Settings({ style, setStyle, color, setColor, stash, setStash, co
           <button aria-label="Larger" onClick={() => resize(0.1)}>+</button>
         </div>
       </section>
+      <Switch name="Early versions" about="Offers unfinished builds as updates. They can have mistakes" value={early} set={setEarly} />
       <section>
         <Notice />
       </section>

@@ -80,10 +80,10 @@ export const takeKey = (key: string | null) => invoke<{ name: string; problem: s
 export const version = () => invoke<string>('version')
 /** Opens the app's GitHub page in the browser. */
 export const openRepo = () => invoke<void>('open_repo')
-/** The version of a newer release, or null. */
-export const checkUpdate = () => invoke<string | null>('check_update')
+/** The version of a newer release, or null. With `early` unfinished builds count too. */
+export const checkUpdate = (early: boolean) => invoke<string | null>('check_update', { early })
 /** Puts the newer release in this app's place and restarts. */
-export const installUpdate = () => invoke<void>('install_update')
+export const installUpdate = (early: boolean) => invoke<void>('install_update', { early })
 /** Hears of each press of the key. Returns what stops it. */
 export function onReading(read: (league: string) => void, failed: (why: string) => void) {
   const heard = [

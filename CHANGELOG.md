@@ -19,6 +19,8 @@ The newest version is at the top. The app offers it to you by itself.
 - The picked button of *Stash tab*, *Side by side* and *List* stays visible when you point at it, and lights up. So do the
   switches in *Settings*.
 - When another program has your key, the app says so where the key stands at the top. Click it to pick another.
+- *Early versions* in *Settings*: turn it on to get unfinished builds with the *Update* button, before everyone else. They
+  can have mistakes, so the app first makes a copy of your readings. It is off unless you turn it on.
 - F9 shows the tab at once and no longer waits for new prices. They follow when they are in.
 - The app opens at once with your stash and the last prices, and so does another league you pick. New prices follow.
 - The app keeps far fewer files on your PC. Your chart and *Gained* stay as they are.

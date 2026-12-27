@@ -24,3 +24,6 @@ The Windows `.exe`, built on Linux (needs clang, lld, llvm and cargo-xwin). The 
 scripts/release.sh --build-only
 scripts/release.sh
 ```
+
+`scripts/release.sh --dev` publishes an early version, for players who turned on *Early versions* in *Settings*. It takes the place of
+the one before on the `dev` release page. Its version ends in `-dev.1`, `-dev.2` and so on, and it has a signing key of its own.

@@ -792,6 +792,43 @@ test('a newer version is offered, and one that cannot be put in place says why',
   expect(screen.getByRole('button', { name: 'Update to 0.2.0' })).toHaveProperty('disabled', false)
 })
 
+test('early versions are offered and put in place only with the switch in Settings on, which is kept', async () => {
+  const installed: unknown[] = []
+  core(divines(3), {
+    check_update: (args) => ((args as { early: boolean }).early ? '1.4.0-dev.2' : null),
+    install_update: (args) => { installed.push(args) },
+  })
+  render(<App />)
+  expect(await total('3 divine')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  const pick = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Early versions' })).getByRole('button', { name }))
+  pick('On')
+  const update = await screen.findByText('Update to 1.4.0-dev.2')
+  pick('Off')
+  await vi.waitFor(() => expect(screen.queryByText(/^Update to/)).toBeNull())
+  pick('On')
+  expect(await screen.findByText('Update to 1.4.0-dev.2')).not.toBe(update)
+  cleanup()
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Update to 1.4.0-dev.2' }))
+  await vi.waitFor(() => expect(installed).toEqual([{ early: true }]))
+})
+
+test('an answer about early versions that comes after they were turned off is dropped', async () => {
+  let give = (_: string) => {}
+  core(divines(3), {
+    check_update: (args) => ((args as { early: boolean }).early ? new Promise<string>((r) => { give = r }) : null),
+  })
+  localStorage.setItem('early', 'on')
+  render(<App />)
+  expect(await total('3 divine')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  fireEvent.click(within(screen.getByRole('group', { name: 'Early versions' })).getByRole('button', { name: 'Off' }))
+  await act(async () => give('1.4.0-dev.2'))
+  expect(screen.queryByText(/^Update to/)).toBeNull()
+})
+
 test('with no newer version nothing is offered', async () => {
   core(divines(3))
   render(<App />)

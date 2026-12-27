@@ -267,26 +267,29 @@ function Items({ rows, unit, limit, gained = false, children, ...listed }: {
   )
 }
 
-/** Offers a newer version; looks for one at the start and each time `look` changes. A look that failed is told quietly; one that could not be put in place is not. */
-function Update({ look }: { look: number }) {
+/** Offers a newer version; looks for one at the start and each time `look` or `early` changes. A look that failed is told quietly; one that could not be put in place is not. */
+function Update({ look, early }: { look: number; early: boolean }) {
   const [version, setVersion] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [unchecked, setUnchecked] = useState('')
   const [problem, setProblem] = useState('')
   useEffect(() => {
-    checkUpdate().then(
+    let late = false
+    checkUpdate(early).then(
       (found) => {
+        if (late) return
         setVersion(found)
         setUnchecked('')
       },
-      (e) => setUnchecked(String(e)),
+      (e) => { if (!late) setUnchecked(String(e)) },
     )
-  }, [look])
+    return () => { late = true }
+  }, [look, early])
   async function install() {
     setBusy(true)
     setProblem('')
     try {
-      await installUpdate()
+      await installUpdate(early)
     } catch (e) {
       setProblem(String(e))
       setBusy(false)
@@ -326,6 +329,7 @@ export function App() {
   const [chosen, setChosen] = useKept('view', VIEWS)
   const [stash, setStash] = useKept('stash', ON_OFF)
   const [counts, setCounts] = useKept('counts', OFF_ON)
+  const [early, setEarly] = useKept('early', OFF_ON)
   const [limit, setLimit] = useLimit()
   const [size, resize] = useZoom()
   const narrow = useNarrow()
@@ -535,7 +539,7 @@ export function App() {
           </svg>
         </button>
       </header>
-      <Update look={looked} />
+      <Update key={early} look={looked} early={early === 'on'} />
       {problem && <p role="alert" className="problem">{problem}</p>}
       <div className="body">
         {!shown && !problem && <p className="loading quiet">Loading prices…</p>}
@@ -662,6 +666,8 @@ export function App() {
           setCounts={setCounts}
           limit={limit}
           setLimit={setLimit}
+          early={early}
+          setEarly={setEarly}
           unit={shown?.prices.table.primary ?? 'divine'}
           size={size}
           resize={resize}

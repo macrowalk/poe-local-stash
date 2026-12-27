@@ -1,3 +1,4 @@
+mod backup;
 mod disk;
 mod game;
 mod history;
@@ -225,7 +226,13 @@ async fn leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
 #[tauri::command]
 async fn saved_leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
     let dir = data_dir(&app)?;
-    blocking(move || prices::saved_leagues(&dir)).await
+    blocking(move || {
+        // The screen asks this first and goes no further when it fails, so an early build that cannot make the copy
+        // changes nothing.
+        backup::before_early(&dir, update::VERSION, now_ms())?;
+        prices::saved_leagues(&dir)
+    })
+    .await
 }
 
 /// What the screen shows of a league. The gain is counted from the last reading up to the time `since`, or else from the last one before
@@ -329,16 +336,16 @@ fn open_repo() {
     update::open_repo();
 }
 
-/// The version of a newer release, if there is one.
+/// The version of a newer release, if there is one. With `early` unfinished builds count too.
 #[tauri::command]
-async fn check_update() -> Result<Option<String>, String> {
-    blocking(|| Ok(update::check()?.map(|note| note.version))).await
+async fn check_update(early: bool) -> Result<Option<String>, String> {
+    blocking(move || Ok(update::check(early)?.map(|found| found.note.version))).await
 }
 
 /// Replaces this app by the newest release and starts that.
 #[tauri::command]
-async fn install_update(app: AppHandle) -> Result<(), String> {
-    blocking(update::install).await?;
+async fn install_update(app: AppHandle, early: bool) -> Result<(), String> {
+    blocking(move || update::install(early)).await?;
     app.exit(0);
     Ok(())
 }
