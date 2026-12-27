@@ -60,6 +60,9 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 .gained { position: relative; margin-bottom: 8px; }
 .gained button .number { font-size: 15px; font-weight: 600; }
 .gained button { align-items: baseline; }
+/* A button to the eye too, in the style whose tabs are plain lines. */
+:where([data-style="simple"]) .gained button { background: var(--part); border-color: var(--edge); }
+:where([data-style="simple"]) .gained button:is(:hover, [aria-pressed="true"]) { background: var(--control); border-color: var(--edge-hover); }
 .gained label { display: flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: 12px; }
 .gained select { flex: 1; min-width: 0; padding: 1px 4px; }
 .thin { padding: 0 4px; border: 1px solid var(--edge-key); border-radius: 4px; font-size: 12px; color: var(--problem); }
