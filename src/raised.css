@@ -68,3 +68,12 @@
     .stash { margin: 0 12px; }
   }
 }
+
+/* Raised only: the tabs have more room, the bar lines up with the name, and the picked tab has no light on its edge. */
+:root[data-style="raised"] {
+  .tabs > button[aria-pressed="true"] { box-shadow: inset 0 2px 5px #000; }
+  @media (min-width: 700px) {
+    .tabs > button { height: 28px; margin-bottom: 4px; align-items: center; }
+    .bar { left: 10px; bottom: 3px; width: calc(var(--share) * (100% - 20px)); border-radius: 1px; }
+  }
+}
