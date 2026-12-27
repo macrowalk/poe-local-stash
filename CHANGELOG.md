@@ -16,6 +16,8 @@ The newest version is at the top. The app offers it to you by itself.
 - The tabs on the left have more room, and the picked one no longer has a light edge in *Raised* and *Bold*.
 - *Read tab key* in *Settings*: pick another key than F9, F1 to F11, the ` key, Insert, Home, End,
   Page Up, Page Down or the number pad, or a letter, number or symbol with Ctrl or Alt.
+- The picked button of *Stash tab*, *Side by side* and *List* stays visible when you point at it, and lights up. So do the
+  switches in *Settings*.
 - When another program has your key, the app says so where the key stands at the top. Click it to pick another.
 - F9 shows the tab at once and no longer waits for new prices. They follow when they are in.
 - The app opens at once with your stash and the last prices, and so does another league you pick. New prices follow.

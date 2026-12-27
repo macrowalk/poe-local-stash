@@ -89,7 +89,9 @@ main > .problem { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--l
 .switch { display: flex; flex: none; align-items: center; border: 1px solid var(--edge); border-radius: 5px; overflow: hidden; }
 .switch button { padding: 4px 10px; background: none; border: 0; border-radius: 0; color: var(--quiet); }
 .switch button:hover, .switch [aria-pressed="true"] { color: inherit; }
+.switch button:hover:enabled { background: var(--part); }
 .switch [aria-pressed="true"] { background: var(--control); }
+.switch button[aria-pressed="true"]:hover:enabled { background: var(--lift); }
 .gear { display: grid; place-items: center; flex: none; padding: 5px 8px; }
 
 /* What is picked: the stash tab, the list, or one beside the other. */
