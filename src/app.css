@@ -8,6 +8,9 @@ main { height: 100vh; min-width: 0; display: flex; flex-direction: column; }
 header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 header .quiet { display: flex; gap: 10px; margin-left: auto; min-width: 0; overflow: hidden; }
 header select { flex: none; }
+/* A key that cannot be used keeps its place; its tip says why. */
+.key { flex: none; }
+.key.problem kbd { border-color: currentColor; text-decoration: line-through; }
 /* What went wrong with the prices gets a line of its own, so that all of it can be read. */
 header:has(.news .problem) { flex-wrap: wrap; }
 header .news:has(.problem) { order: 1; flex-wrap: wrap; width: 100%; margin: 0; white-space: normal; }
@@ -199,7 +202,9 @@ dialog::backdrop { background: #0009; }
 @media (max-width: 699px) {
   header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; }
   header select { grid-column: 2; min-width: 0; max-width: 100%; justify-self: end; }
-  .key, .news:not(:has(.problem)) { display: none; }
+  .news:not(:has(.problem)) { display: none; }
+  /* No room beside the choice of view: a line of its own. */
+  .key.problem:has(+ .switch) { order: 1; grid-column: 1 / -1; }
   header .news { order: 1; grid-column: 1 / -1; margin: 0; }
   .news span:not(.problem) { display: none; }
   .body { display: block; overflow: auto; }

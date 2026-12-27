@@ -516,14 +516,32 @@ test('a click on the chart counts the changes since that point', async () => {
   expect(screen.getByLabelText<HTMLSelectElement>('Gained since').value).toBe('2000')
 })
 
-test('says so when the key cannot be used', async () => {
+test('a key that cannot be used stays in its corner and says so, with the reason in its tip', async () => {
+  const why = 'F9 cannot be used, another program may have it: Hot key is already registered. (0x80070581)'
   core(divines(1), {
     read_key: () => {
-      throw 'F9 cannot be used'
+      throw why
     },
   })
   render(<App />)
-  expect(await screen.findByText('F9 cannot be used')).toBeTruthy()
+  const key = await screen.findByTitle(why)
+  expect(within(screen.getByRole('banner')).getByTitle(why)).toBe(key)
+  expect(key.textContent).toBe('F9 cannot be used')
+  // The tip has the reason, so no line of its own repeats it.
+  expect(screen.queryByText(why)).toBeNull()
+  expect(screen.queryByText(/Read tab/)).toBeNull()
+})
+
+test('a narrow window names the key only where the choice of view leaves the corner empty', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  core(divines(1))
+  const first = render(<App />)
+  await screen.findByRole('button', { name: 'Stash tab' })
+  expect(screen.queryByText(/Read tab/)).toBeNull()
+  first.unmount()
+  localStorage.setItem('stash', 'off')
+  render(<App />)
+  expect(await screen.findByText(/Read tab/)).toBeTruthy()
 })
 
 test('the count and what the stack is worth stand right after the item', async () => {

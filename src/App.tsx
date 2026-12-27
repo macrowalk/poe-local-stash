@@ -441,6 +441,7 @@ export function App() {
   const places = gain && gained ? undefined : shown?.layouts[picked]
   const mode = stash === 'off' || (narrow && chosen === 'both') ? 'list' : chosen
   const seen = places ? mode : 'list'
+  const switched = places && stash === 'on'
   const open = worth?.tabs.find((t) => t.name === picked)
 
   function pick(tab: string) {
@@ -472,8 +473,9 @@ export function App() {
   return (
     <main>
       <header>
-        {key && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
-        {places && stash === 'on' && (
+        {keyProblem && <span className="key problem" title={keyProblem}><kbd>F9</kbd> cannot be used</span>}
+        {key && !(narrow && switched) && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
+        {switched && (
           <span className="switch">
             {VIEWS.filter((v) => !narrow || v !== 'both').map((v) => (
               <button key={v} aria-pressed={mode === v} onClick={() => turn(v)}>{VIEW_NAMES[v]}</button>
@@ -504,7 +506,6 @@ export function App() {
         </button>
       </header>
       <Update look={looked} />
-      {keyProblem && <p className="problem">{keyProblem}</p>}
       {problem && <p role="alert" className="problem">{problem}</p>}
       <div className="body">
         {!shown && !problem && <p className="loading quiet">Loading prices…</p>}
