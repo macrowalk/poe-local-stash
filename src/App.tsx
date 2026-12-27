@@ -116,7 +116,7 @@ function Tabs({ worth, now, unread, only, pick }: {
           <span>{t.name}</span>
           <span className="age">{age(t.at, now)}</span>
           <span className="number">{amount(t.value)}</span>
-          <span className="bar" style={{ '--share': most && t.value / most }} />
+          <span className="bar" style={{ width: `${most && (t.value / most) * 100}%` }} />
         </button>
       ))}
       {unread.map((name) => (

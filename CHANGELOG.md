@@ -13,7 +13,7 @@ The newest version is at the top. The app offers it to you by itself.
 - Point at the total to see what it is made of: what you had, what you gained and what prices did. Prices stand apart only
   when counted from a reading made with this version or a later one.
 - The total in Exalted Orbs shows only while your stash is worth less than one divine.
-- The *Raised* style gives the tabs on the left more room, and the bar under each starts at its name.
+- The tabs on the left have more room, and the picked one no longer has a light edge in *Raised* and *Bold*.
 - F9 shows the tab at once and no longer waits for new prices. They follow when they are in.
 - The app opens at once with your stash and the last prices, and so does another league you pick. New prices follow.
 - The app keeps far fewer files on your PC. Your chart and *Gained* stay as they are.
