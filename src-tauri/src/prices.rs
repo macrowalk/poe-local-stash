@@ -33,6 +33,7 @@ const FRESH_MS: i64 = 600_000;
 const MAX_FAILED: usize = 3;
 /// The error of a try that ended before anything was sent to poe.ninja. Only such a try is not followed by a wait.
 const OFFLINE: &str = "no internet connection, or poe.ninja could not be found";
+const LEAGUE_FILE: &str = "league-list.json";
 /// New leagues are rare.
 const LEAGUES_FRESH_MS: i64 = 3_600_000;
 
@@ -262,7 +263,7 @@ fn kept_or_fetched<T: Serialize + DeserializeOwned>(
 }
 
 pub fn leagues(dir: &Path, clock: Clock, fetch: Fetch) -> Result<Vec<League>, String> {
-    let file = dir.join("league-list.json");
+    let file = dir.join(LEAGUE_FILE);
     let get = |_: Option<&LeagueList>| {
         let text = fetch("leagues", &[])?;
         let list = serde_json::from_str(&text).map_err(|e| format!("poe.ninja leagues: {e}"))?;
@@ -273,6 +274,12 @@ pub fn leagues(dir: &Path, clock: Clock, fetch: Fetch) -> Result<Vec<League>, St
     };
     let at = |l: &LeagueList| l.fetched_at;
     kept_or_fetched(&file, LEAGUES_FRESH_MS, clock, at, get).map(|(l, _)| l.list)
+}
+
+/// The leagues on disk, however old the list is, without asking poe.ninja; none when there is no list.
+pub fn saved_leagues(dir: &Path) -> Result<Vec<League>, String> {
+    let kept: Option<LeagueList> = disk::read(&dir.join(LEAGUE_FILE))?;
+    Ok(kept.map(|l| l.list).unwrap_or_default())
 }
 
 pub fn load(dir: &Path, league: &str, clock: Clock, fetch: Fetch) -> Result<Prices, String> {
@@ -624,6 +631,14 @@ mod tests {
             leagues(&dir.0, &|| LEAGUES_FRESH_MS, &offline).unwrap(),
             list
         );
+    }
+
+    #[test]
+    fn the_saved_league_list_is_there_however_old_and_empty_when_there_is_none() {
+        let dir = TestDir::new("leagues-saved");
+        assert_eq!(saved_leagues(&dir.0).unwrap(), []);
+        let list = leagues(&dir.0, &|| 0, &online).unwrap();
+        assert_eq!(saved_leagues(&dir.0).unwrap(), list);
     }
 
     #[test]

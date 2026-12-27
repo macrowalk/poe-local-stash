@@ -55,6 +55,8 @@ export type Gain = { since: number; total: number; rows: (Market & { name: strin
 export type Point = { at: number; total: number }
 
 export const leagues = () => invoke<League[]>('leagues')
+/** The leagues known from before, so it never waits for the internet; empty at the first start. */
+export const savedLeagues = () => invoke<League[]>('saved_leagues')
 const today = () => new Date().setHours(0, 0, 0, 0)
 /** The gain is counted from the reading `since`, or else from the last one before today. */
 export const view = (league: string, since: number | null) =>

@@ -25,6 +25,7 @@ type Answers = Record<string, (args: unknown) => unknown>
 function core(view: unknown, more: Answers = {}) {
   const answers: Answers = {
     leagues: () => [{ id: 'Standard', name: 'Standard' }],
+    saved_leagues: () => [],
     view: () => view,
     read_key: () => 'F9',
     check_update: () => null,
@@ -130,6 +131,64 @@ test('a reading shows at once with the saved prices, and new prices follow', asy
   expect(await total('5 divine')).toBeTruthy()
   await act(async () => come(divines(6)))
   expect(await total('6 divine')).toBeTruthy()
+})
+
+/** A start with saved leagues and prices, whose new ones come when told. */
+function savedStart(savedLeagues: string[]) {
+  const named = (ids: string[]) => ids.map((id) => ({ id, name: id }))
+  const asked: string[] = []
+  let come = (_: unknown) => {}
+  core(null, {
+    saved_leagues: () => named(savedLeagues),
+    leagues: () => new Promise((done) => { come = done }),
+    view: (args) => {
+      const { league, saved } = args as { league: string; saved: boolean }
+      if (!saved) asked.push(league)
+      return divines({ Old: 3, New: 5, Other: 7 }[league]! + (saved ? 0 : 10))
+    },
+  })
+  render(<App />)
+  return { asked, leagues: (...ids: string[]) => act(async () => come(named(ids))) }
+}
+
+test('the app opens with the saved stash and prices, and new ones follow', async () => {
+  const { asked, leagues } = savedStart(['Old', 'Other'])
+  expect(await total('3 divine')).toBeTruthy()
+  expect(asked).toEqual([])
+  await leagues('Old', 'Other')
+  expect(await total('13 divine')).toBeTruthy()
+})
+
+test('a new league that comes after the saved ones is shown, and the old one is not asked for prices', async () => {
+  const { asked, leagues } = savedStart(['Old'])
+  expect(await total('3 divine')).toBeTruthy()
+  await leagues('New')
+  expect(await total('15 divine')).toBeTruthy()
+  expect(asked).toEqual(['New'])
+})
+
+test('a league picked while the new list is on its way stays', async () => {
+  const { leagues } = savedStart(['Old', 'Other'])
+  expect(await total('3 divine')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('League'), { target: { value: 'Other' } })
+  expect(await total('17 divine')).toBeTruthy()
+  await leagues('New', 'Other')
+  expect(await total('17 divine')).toBeTruthy()
+})
+
+test('another league shows at once with its saved prices', async () => {
+  core(null, {
+    leagues: () => ['Old', 'Other'].map((id) => ({ id, name: id })),
+    view: (args) => {
+      const { league, saved } = args as { league: string; saved: boolean }
+      if (league === 'Old') return divines(3)
+      return saved ? divines(7) : new Promise(() => {})
+    },
+  })
+  render(<App />)
+  expect(await total('3 divine')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('League'), { target: { value: 'Other' } })
+  expect(await total('7 divine')).toBeTruthy()
 })
 
 test('a reading in a league with no saved prices waits for them', async () => {
@@ -458,7 +517,8 @@ test('the league picked is there again at the next start, unless it is over', as
   core(null, {
     leagues: () => list.map((id) => ({ id, name: id })),
     view: (args) => {
-      asked.push((args as { league: string }).league)
+      const { league, saved } = args as { league: string; saved: boolean }
+      if (!saved) asked.push(league)
       return divines(3)
     },
   })

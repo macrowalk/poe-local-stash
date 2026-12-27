@@ -134,11 +134,28 @@ fn baseline(readings: &[i64], picked: Option<i64>, today: i64) -> Option<i64> {
         .or(readings.last().copied())
 }
 
+/// Removes the stashes nothing shows any more: a reading is compared with by its last one, so those before it can go.
+/// The newest two stay, the second in case the newest gets damaged. Files that are no reading stay too.
+fn thin_out(dir: &Path, league: &str) -> Result<(), String> {
+    let all = saved(dir, league)?;
+    let older = &all[..all.len().saturating_sub(1)];
+    for pair in older.windows(2).filter(|w| w[1] - w[0] < APART_MS) {
+        if load(dir, league, pair[0])?.is_some() {
+            let file = league_dir(dir, league).join(format!("{}.json", pair[0]));
+            std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Puts a page into the newest stash.
 fn add_page(dir: &Path, league: &str, now: i64, reads: &reader::Reads) -> Result<(), String> {
     let _one = one_at_a_time();
     let before = latest(dir, league)?;
-    save(dir, now, &stash::with_page(before, league, now, reads))
+    save(dir, now, &stash::with_page(before, league, now, reads))?;
+    // The page is saved; what could not be removed now is tried again after the next one.
+    let _ = thin_out(dir, league);
+    Ok(())
 }
 
 fn fill(dir: &Path, league: &str, taken_at: i64, answer: &stash::Answer) -> Result<(), String> {
@@ -162,6 +179,13 @@ async fn blocking<T: Send + 'static>(
 async fn leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
     let dir = data_dir(&app)?;
     blocking(move || prices::leagues(&dir, &now_ms, &|p, q| prices::http(&dir, p, q))).await
+}
+
+/// The leagues known from before, without waiting for poe.ninja.
+#[tauri::command]
+async fn saved_leagues(app: AppHandle) -> Result<Vec<prices::League>, String> {
+    let dir = data_dir(&app)?;
+    blocking(move || prices::saved_leagues(&dir)).await
 }
 
 /// What the screen shows of a league. The gain is counted from the reading `since`, or else from the last one before
@@ -362,6 +386,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             leagues,
+            saved_leagues,
             view,
             fill_count,
             read_key,
@@ -459,6 +484,45 @@ mod tests {
             readings(&dir.0, LEAGUE, &now).unwrap(),
             [60 * MIN, 16 * MIN]
         );
+    }
+
+    #[test]
+    fn only_the_last_stash_of_each_reading_and_the_newest_two_are_kept() {
+        let dir = disk::TestDir::new("thinned");
+        for (at, count) in [
+            (0, 1),
+            (8, 2),
+            (16, 3),
+            (60, 4),
+            (200, 5),
+            (205, 6),
+            (209, 7),
+        ] {
+            read(&dir.0, at * MIN, "Currency", reader::Count::Exact(count));
+        }
+        let kept = [16, 60, 205, 209].map(|at| at * MIN);
+        assert_eq!(saved(&dir.0, LEAGUE).unwrap(), kept);
+        let now = shown(&dir.0);
+        assert_eq!(now.items[0].stack, 7);
+        assert_eq!(
+            readings(&dir.0, LEAGUE, &now).unwrap(),
+            [60 * MIN, 16 * MIN]
+        );
+        let old = load(&dir.0, LEAGUE, 16 * MIN).unwrap().unwrap();
+        assert_eq!(old.items[0].stack, 3);
+    }
+
+    #[test]
+    fn a_file_that_is_no_reading_is_not_cleared_away() {
+        let dir = disk::TestDir::new("thinned-import");
+        read(&dir.0, 0, "Currency", reader::Count::Exact(1));
+        let mut imported = shown(&dir.0);
+        imported.source = "file".into();
+        save(&dir.0, 1000, &imported).unwrap();
+        for at in [2000, 3000, 4000] {
+            read(&dir.0, at, "Currency", reader::Count::Exact(1));
+        }
+        assert_eq!(saved(&dir.0, LEAGUE).unwrap(), [1000, 3000, 4000]);
     }
 
     #[test]

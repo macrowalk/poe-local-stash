@@ -9,6 +9,8 @@ The newest version is at the top. The app offers it to you by itself.
 - *Hide values under* in *Settings*: you pick the value under which items are folded in the list and show no value in the
   stash tab. It starts at 0.1 divine, and 0 hides nothing.
 - F9 shows the tab at once and no longer waits for new prices. They follow when they are in.
+- The app opens at once with your stash and the last prices, and so does another league you pick. New prices follow.
+- The app keeps far fewer files on your PC. Your chart and *Gained* stay as they are.
 - When your internet drops for a moment, the next F9 or *Refresh* gets new prices. Before, the app waited 10 minutes.
 
 ## 1.3.0 (2026-12-25)

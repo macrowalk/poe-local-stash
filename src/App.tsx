@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, savedView, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
+import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, savedLeagues, savedView, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Changelog } from './Changelog.tsx'
 import { Chart } from './Chart.tsx'
 import { age, amount, signed, time, whole } from './format.ts'
@@ -303,23 +303,27 @@ export function App() {
   const glide = useGlide()
   const wanted = useRef('')
   const asked = useRef(0)
+  /** Whether the league shown is more than the start's guess from the saved list. */
+  const settled = useRef(false)
   /** The reading the player chose to count the gain from. */
   const since = useRef<number | null>(null)
 
-  /** After a reading (`read`) the stash shows with the saved prices first, and newer ones follow. */
-  async function show(id: string, read = false) {
+  /** The stash shows with the saved prices first, and newer ones follow, unless `savedOnly`. */
+  async function show(id: string, savedOnly = false) {
     if (wanted.current !== id) {
       setShown(null)
       since.current = null
     }
     wanted.current = id
+    if (!savedOnly) settled.current = true
     const turn = ++asked.current
     setLeague(id)
     setProblem('')
     try {
-      const first = read && (await savedView(id, since.current))
+      const first = await savedView(id, since.current)
       if (asked.current !== turn) return
       if (first) setShown(first)
+      if (savedOnly) return
       const next = await view(id, since.current)
       // An answer that comes after a newer question is dropped.
       if (asked.current === turn) setShown(next)
@@ -328,14 +332,21 @@ export function App() {
     }
   }
 
+  const preferred = (from: League[]) => from.find((l) => l.id === localStorage.getItem('league')) ?? from[0]
+
   async function start() {
     setProblem('')
     try {
+      const kept = await savedLeagues()
+      setList(kept)
+      const before = settled.current ? undefined : preferred(kept)
+      // Without new prices: the new list may say that this league is over.
+      if (before) await show(before.id, true)
       const found = await leagues()
       setList(found)
-      // A tab read in the meantime has already chosen a league.
-      if (wanted.current) return
-      const next = found.find((l) => l.id === localStorage.getItem('league')) ?? found[0]
+      // A tab read or a league picked in the meantime has already chosen a league.
+      if (settled.current) return
+      const next = preferred(found)
       if (next) await show(next.id)
       else setProblem('poe.ninja has no leagues right now. Try Refresh later.')
     } catch (e) {
@@ -362,13 +373,13 @@ export function App() {
       setProblem(String(e))
       return false
     }
-    if (wanted.current === league) await show(league, true)
+    if (wanted.current === league) await show(league)
     return true
   }
 
   useEffect(() => {
     readKey().then(setKey, (e) => setKeyProblem(String(e)))
-    return onReading((id) => void show(id, true), setProblem)
+    return onReading((id) => void show(id), setProblem)
   }, [])
 
   useEffect(() => {
