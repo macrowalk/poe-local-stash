@@ -16,7 +16,7 @@ Free, no login, nothing to install. Works with the game at 1080p, 1440p and othe
 2. Open it. Windows will probably say "Windows protected your PC", because the app isn't signed with a paid certificate.
    Click *More info*, then *Run anyway*.
 3. Pick your league at the top right.
-4. In the game, open your stash, click a tab such as Currency, and press F9.
+4. In the game, open your stash, click a tab such as Currency, and press F9. You can pick another key in *Settings*.
 
 ## What you get
 

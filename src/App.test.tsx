@@ -27,7 +27,7 @@ function core(view: unknown, more: Answers = {}) {
     leagues: () => [{ id: 'Standard', name: 'Standard' }],
     saved_leagues: () => [],
     view: () => view,
-    read_key: () => 'F9',
+    take_key: () => null,
     check_update: () => null,
     version: () => '1.0.1',
     ...more,
@@ -519,7 +519,7 @@ test('a click on the chart counts the changes since that point', async () => {
 test('a key that cannot be used stays in its corner and says so, with the reason in its tip', async () => {
   const why = 'F9 cannot be used, another program may have it: Hot key is already registered. (0x80070581)'
   core(divines(1), {
-    read_key: () => {
+    take_key: () => {
       throw why
     },
   })
@@ -530,6 +530,89 @@ test('a key that cannot be used stays in its corner and says so, with the reason
   // The tip has the reason, so no line of its own repeats it.
   expect(screen.queryByText(why)).toBeNull()
   expect(screen.queryByText(/Read tab/)).toBeNull()
+})
+
+/** Windows as the app sees it: one key held at a time, and `taken` ones that another program has. */
+function keys(taken: string[] = []) {
+  const held: (string | null)[] = []
+  const take_key = (args: unknown) => {
+    const { key } = args as { key: string | null }
+    held.push(null)
+    if (key && taken.includes(key)) throw `${key} is used by another program`
+    held.push(key)
+    return null
+  }
+  return { take_key, now: () => held.at(-1) }
+}
+
+const press = (keyCode: number, more: object = {}) => act(async () => void fireEvent.keyDown(document.activeElement!, { keyCode, ...more }))
+const keyButton = () => within(screen.getByRole('dialog')).getByRole('button', { name: /^Read tab key/ })
+
+test('a key pressed in Settings reads the tab from then on, is named everywhere and is kept', async () => {
+  const windows = keys()
+  core(divines(1), { take_key: windows.take_key })
+  const first = render(<App />)
+  await screen.findByText(/Read tab/)
+  expect(windows.now()).toBe('F9')
+  click('Settings')
+  await act(async () => void fireEvent.click(keyButton()))
+  // Let go of, so that pressing it now does not read a tab.
+  expect(windows.now()).toBe(null)
+  await press(17, { key: 'Control', ctrlKey: true })
+  expect(windows.now()).toBe(null)
+  await press(71, { key: 'g', ctrlKey: true })
+  expect(windows.now()).toBe('Ctrl+G')
+  expect(keyButton().textContent).toBe('Ctrl+G')
+  expect(within(screen.getByRole('banner')).getByTitle(/^Reads the stash tab/).textContent).toBe('Ctrl+G Read tab')
+  first.unmount()
+  render(<App />)
+  expect((await screen.findByTitle(/^Reads the stash tab/)).textContent).toBe('Ctrl+G Read tab')
+  expect(windows.now()).toBe('Ctrl+G')
+})
+
+test('a new key that is taken says so and leaves the old one at work', async () => {
+  const windows = keys(['F8'])
+  core(divines(1), { take_key: windows.take_key })
+  render(<App />)
+  await screen.findByText(/Read tab/)
+  click('Settings')
+  await act(async () => void fireEvent.click(keyButton()))
+  await press(119, { key: 'F8' })
+  expect(await screen.findByText('F8 is used by another program')).toBeTruthy()
+  expect(keyButton().textContent).toBe('F9')
+  expect(windows.now()).toBe('F9')
+  expect(localStorage.getItem('key')).toBeNull()
+})
+
+test('Escape, leaving the window or closing Settings keeps the old key', async () => {
+  const windows = keys()
+  core(divines(1), { take_key: windows.take_key })
+  render(<App />)
+  await screen.findByText(/Read tab/)
+  click('Settings')
+  const ways = [
+    () => press(27, { key: 'Escape' }),
+    () => act(async () => void fireEvent.blur(window)),
+    () => act(async () => click('Close')),
+  ]
+  for (const way of ways) {
+    await act(async () => void fireEvent.click(keyButton()))
+    expect(windows.now()).toBe(null)
+    await way()
+    expect(windows.now()).toBe('F9')
+  }
+})
+
+test('a click on a key that cannot be used opens Settings, where another one mends it', async () => {
+  const windows = keys(['F9'])
+  core(divines(1), { take_key: windows.take_key })
+  render(<App />)
+  fireEvent.click(await screen.findByTitle('F9 is used by another program'))
+  await act(async () => void fireEvent.click(keyButton()))
+  await press(118, { key: 'F7' })
+  expect(windows.now()).toBe('F7')
+  expect(screen.queryByText(/cannot be used/)).toBeNull()
+  expect(screen.queryByText(/another program/)).toBeNull()
 })
 
 test('a narrow window names the key only where the choice of view leaves the corner empty', async () => {
@@ -767,7 +850,8 @@ test('Refresh also looks for a newer version, and a failed look is forgotten onc
 })
 
 test('with nothing read yet the screen says what to do, with the key that works', async () => {
-  core({ ...divines(0), valuation: null }, { read_key: () => 'F8' })
+  localStorage.setItem('key', 'F8')
+  core({ ...divines(0), valuation: null }, { })
   render(<App />)
   expect(await screen.findByText('No stash read for this league yet')).toBeTruthy()
   const steps = screen.getAllByRole('listitem').map((e) => e.textContent)

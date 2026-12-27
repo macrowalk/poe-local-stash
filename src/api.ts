@@ -74,8 +74,8 @@ export const savedView = (league: string, since: number | null) =>
   invoke<View | null>('view', { league, since, today: today(), saved: true })
 export const fillCount = (league: string, takenAt: number, answer: Answer) =>
   invoke<void>('fill_count', { league, takenAt, answer })
-/** The key that reads the stash; fails with the reason when it cannot be used. */
-export const readKey = () => invoke<string>('read_key')
+/** Makes this the key that reads the stash, in place of the one before; null for none. Fails with the reason, and then there is none. */
+export const takeKey = (key: string | null) => invoke<void>('take_key', { key })
 export const version = () => invoke<string>('version')
 /** Opens the app's GitHub page in the browser. */
 export const openRepo = () => invoke<void>('open_repo')

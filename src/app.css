@@ -10,6 +10,7 @@ header .quiet { display: flex; gap: 10px; margin-left: auto; min-width: 0; overf
 header select { flex: none; }
 /* A key that cannot be used keeps its place; its tip says why. */
 .key { flex: none; }
+button.key { padding: 0; background: none; border: 0; cursor: pointer; }
 .key.problem kbd { border-color: currentColor; text-decoration: line-through; }
 /* What went wrong with the prices gets a line of its own, so that all of it can be read. */
 header:has(.news .problem) { flex-wrap: wrap; }
@@ -172,7 +173,9 @@ dialog::backdrop { background: #0009; }
 .looks [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .looks svg { display: block; width: 100%; margin-bottom: 6px; border-radius: 3px; }
 .looks + h3 { margin-top: 16px; }
-.option { display: flex; align-items: center; justify-content: space-between; }
+.option { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.option > button { flex: none; min-width: 58px; }
+.option > [aria-pressed="true"] { border-color: var(--accent); }
 .option h3 { margin: 0; }
 .option input { width: 58px; padding: 4px 8px; background: var(--flat); color: var(--text); border: 1px solid var(--edge); border-radius: 5px; }
 .size span:not(.quiet) { min-width: 46px; text-align: center; }

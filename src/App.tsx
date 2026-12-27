@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { checkUpdate, fillCount, installUpdate, leagues, onReading, readKey, savedLeagues, savedView, view, type Answer, type Gain, type League, type Row, type Unsure, type Valuation, version, type View } from './api.ts'
+import { checkUpdate, fillCount, installUpdate, leagues, onReading, savedLeagues, savedView, view, type Answer, type Gain, type League, type Row, takeKey, type Unsure, type Valuation, version, type View } from './api.ts'
 import { Changelog } from './Changelog.tsx'
 import { Chart } from './Chart.tsx'
 import { age, amount, day, hour, signed, time, whole } from './format.ts'
@@ -309,7 +309,8 @@ export function App() {
   const [league, setLeague] = useState('')
   const [shown, setShown] = useState<View | null>(null)
   const [problem, setProblem] = useState('')
-  const [key, setKey] = useState('')
+  const [key, setKey] = useState(() => localStorage.getItem('key') ?? 'F9')
+  const [keyWorks, setKeyWorks] = useState(false)
   const [keyProblem, setKeyProblem] = useState('')
   const [only, setOnly] = useState('Currency')
   const [gained, setGained] = useState(false)
@@ -381,6 +382,33 @@ export function App() {
     }
   }
 
+  /** Takes the key the app has, at the start and after another one was not taken. */
+  async function holdKey(name: string) {
+    try {
+      await takeKey(name)
+      setKeyWorks(true)
+      setKeyProblem('')
+    } catch (e) {
+      setKeyWorks(false)
+      setKeyProblem(String(e))
+    }
+  }
+
+  /** Changes the key and keeps it. Returns why not, and then the old key is back. */
+  async function changeKey(to: string) {
+    try {
+      await takeKey(to)
+    } catch (e) {
+      await holdKey(key)
+      return String(e)
+    }
+    localStorage.setItem('key', to)
+    setKey(to)
+    setKeyWorks(true)
+    setKeyProblem('')
+    return ''
+  }
+
   /** Only a league the player picked is kept, so everyone else starts in the first of the list. */
   function choose(id: string) {
     localStorage.setItem('league', id)
@@ -405,7 +433,7 @@ export function App() {
   }
 
   useEffect(() => {
-    readKey().then(setKey, (e) => setKeyProblem(String(e)))
+    void holdKey(key)
     return onReading((id) => void show(id), setProblem)
   }, [])
 
@@ -473,8 +501,8 @@ export function App() {
   return (
     <main>
       <header>
-        {keyProblem && <span className="key problem" title={keyProblem}><kbd>F9</kbd> cannot be used</span>}
-        {key && !(narrow && switched) && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
+        {keyProblem && <button className="key problem" title={keyProblem} onClick={() => setSettings(true)}><kbd>{key}</kbd> cannot be used</button>}
+        {keyWorks && !(narrow && switched) && <span className="key" title="Reads the stash tab that is open in the game"><kbd>{key}</kbd> Read tab</span>}
         {switched && (
           <span className="switch">
             {VIEWS.filter((v) => !narrow || v !== 'both').map((v) => (
@@ -516,7 +544,7 @@ export function App() {
             <ol>
               <li>Open your stash in Path of Exile 2</li>
               <li>Click a tab, such as Currency</li>
-              <li>Press <kbd>{key || 'F9'}</kbd></li>
+              <li>Press <kbd>{key}</kbd></li>
             </ol>
             <p className="quiet">Tabs it can read: {shown.readable.join(', ')}</p>
             <p className="quiet">The game window must be 900 to 2880 pixels high, 1080p for example.</p>
@@ -614,6 +642,11 @@ export function App() {
       {changes && <Changelog close={() => setChanges(false)} />}
       {settings && (
         <Settings
+          keyName={key}
+          keyProblem={keyProblem}
+          letGo={() => void takeKey(null)}
+          holdKey={() => void holdKey(key)}
+          changeKey={changeKey}
           style={style}
           setStyle={setStyle}
           color={color}

@@ -34,8 +34,8 @@ struct View {
 #[derive(Default)]
 struct Shown(Mutex<String>);
 
-/// The key that reads the stash, or why there is none.
-struct ReadKey(Result<(), String>);
+/// What holds the key that reads the stash, or why nothing can.
+struct ReadKey(Result<game::Keys, String>);
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -298,8 +298,9 @@ async fn fill_count(
 }
 
 #[tauri::command]
-fn read_key(key: State<ReadKey>) -> Result<&'static str, String> {
-    key.0.clone().map(|()| game::KEY)
+fn take_key(keys: State<ReadKey>, key: Option<String>) -> Result<(), String> {
+    let key = key.as_deref().map(game::Key::parse).transpose()?;
+    keys.0.as_ref().map_err(String::clone)?.take(key)
 }
 
 #[tauri::command]
@@ -327,8 +328,8 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 }
 
 /// One picture, and the league on the screen, which it belongs to.
-fn take(app: &AppHandle) -> Result<(String, game::Picture), String> {
-    let picture = game::picture()?;
+fn take(app: &AppHandle, key: &str) -> Result<(String, game::Picture), String> {
+    let picture = game::picture(key)?;
     let league = app
         .state::<Shown>()
         .0
@@ -423,10 +424,11 @@ pub fn run() {
                 }
             });
             let handle = app.handle().clone();
-            let key = game::on_key(move || {
-                let _ = hand.send(take(&handle));
+            // The screen takes the key, since the player's choice is kept there.
+            let keys = game::Keys::listen(move |key| {
+                let _ = hand.send(take(&handle, key));
             });
-            app.manage(ReadKey(key));
+            app.manage(ReadKey(keys));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -434,7 +436,7 @@ pub fn run() {
             saved_leagues,
             view,
             fill_count,
-            read_key,
+            take_key,
             check_update,
             install_update,
             version,

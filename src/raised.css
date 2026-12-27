@@ -7,7 +7,7 @@
   button, select { background: var(--button); border-color: transparent; border-radius: 7px; box-shadow: 0 1px 3px #0009, var(--lit); }
   button:hover:enabled, select:hover { background: var(--button-hover); border-color: transparent; }
   option { background: var(--part); }
-  .plain, .links button, .fold button, .gained button { &, &:hover:enabled { background: none; box-shadow: none; } }
+  .plain, .key, .links button, .fold button, .gained button { &, &:hover:enabled { background: none; box-shadow: none; } }
   kbd { margin-right: 4px; padding: 2px 7px; background: var(--key); border: 0; border-radius: 5px; box-shadow: 0 2px #0008, var(--lit); font-weight: 600; }
   .switch { gap: 2px; padding: 3px; background: var(--well); border: 0; border-radius: 8px; box-shadow: inset 0 2px 5px #0009, 0 1px #ffffff14; }
   .switch button { border-radius: 6px; &, &:hover:enabled { background: none; box-shadow: none; } }
@@ -21,6 +21,7 @@
   .tabs > button[aria-pressed="true"] { background: var(--pressed); box-shadow: inset 0 2px 5px #000; }
   .unsure select, :is(.unsure, .option) input { background: var(--well); border: 0; border-radius: 6px; box-shadow: inset 0 1px 4px #0009, 0 1px #ffffff14; }
   .unsure :is(select, input) { color: inherit; }
+  .option > button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
   .option input { padding: 3px 7px; color: var(--text); }
   .side .mark { padding: 6px 8px 0; }
   :is(.side, .body) > .mark img { width: 42px; height: 42px; }

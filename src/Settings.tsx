@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Notice } from './About.tsx'
 import { Dialog } from './Dialog.tsx'
 import { asLimit } from './screen.ts'
@@ -73,6 +73,75 @@ function Switch({ name, about, value, set }: { name: string; about: string; valu
   )
 }
 
+const HELD = ['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']
+
+/** The key pressed with what is held, as game.rs reads it. It also says which ones can be used. */
+function named(e: KeyboardEvent) {
+  // Windows takes a key by this number, which follows the keyboard's language; `code` does not.
+  const n = e.keyCode
+  const key = n >= 112 && n <= 135 ? `F${n - 111}` : (n >= 65 && n <= 90) || (n >= 48 && n <= 57) ? String.fromCharCode(n) : e.key
+  return [e.metaKey && 'Win', e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', key].filter(Boolean).join('+')
+}
+
+type KeyChoice = {
+  keyName: string
+  /** Why the key of now cannot be used, or nothing. */
+  keyProblem: string
+  /** Leaves the app without a key while a new one is asked for, or the old one would read a tab. */
+  letGo: () => void
+  holdKey: () => void
+  /** Returns why not, or nothing. */
+  changeKey: (to: string) => Promise<string>
+}
+
+function ReadKey({ keyName, keyProblem, letGo, holdKey, changeKey }: KeyChoice) {
+  const [asking, setAsking] = useState(false)
+  const [refused, setRefused] = useState('')
+  useEffect(() => {
+    if (!asking) return
+    let picked = false
+    const stop = () => setAsking(false)
+    const press = (e: KeyboardEvent) => {
+      // Before the window's own keys: Escape would close Settings, and Ctrl+0 set the size.
+      e.preventDefault()
+      e.stopPropagation()
+      if (HELD.includes(e.key)) return
+      if (e.key !== 'Escape') {
+        picked = true
+        void changeKey(named(e)).then(setRefused)
+      }
+      stop()
+    }
+    letGo()
+    window.addEventListener('keydown', press, true)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', press, true)
+      window.removeEventListener('blur', stop)
+      if (!picked) holdKey()
+    }
+  }, [asking])
+  const problem = !asking && (refused || keyProblem)
+  return (
+    <section className="option">
+      <div>
+        <h3>Read tab key</h3>
+        <span className={problem ? 'problem' : 'quiet'}>{problem || 'Works while you are in the game'}</span>
+      </div>
+      <button
+        aria-label={`Read tab key ${asking ? '' : keyName}`}
+        aria-pressed={asking}
+        onClick={() => {
+          setRefused('')
+          setAsking(!asking)
+        }}
+      >
+        {asking ? 'Press a key…' : keyName}
+      </button>
+    </section>
+  )
+}
+
 /** Each number typed is used at once; what is no limit is left out, and gone when the box is left. */
 function Limit({ limit, setLimit, unit }: { limit: number; setLimit: (to: number) => void; unit: string }) {
   const [text, setText] = useState(String(limit))
@@ -102,7 +171,7 @@ function Limit({ limit, setLimit, unit }: { limit: number; setLimit: (to: number
   )
 }
 
-export function Settings({ style, setStyle, color, setColor, stash, setStash, counts, setCounts, limit, setLimit, unit, size, resize, close }: {
+export function Settings({ style, setStyle, color, setColor, stash, setStash, counts, setCounts, limit, setLimit, unit, size, resize, close, ...key }: KeyChoice & {
   style: Style
   setStyle: (style: Style) => void
   color: Color
@@ -143,6 +212,7 @@ export function Settings({ style, setStyle, color, setColor, stash, setStash, co
           ))}
         </div>
       </section>
+      <ReadKey {...key} />
       <Switch name="Show the stash tab" about="Drawn as in the game. Off leaves only the list" value={stash} set={setStash} />
       {stash === 'on' && (
         <Switch name="Counts in the stash tab" about="Off, point at an item to see its count" value={counts} set={setCounts} />
