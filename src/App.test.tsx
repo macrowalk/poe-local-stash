@@ -648,6 +648,7 @@ test('a narrow window names the key only where the choice of view leaves the cor
 })
 
 test('the count and what the stack is worth stand right after the item', async () => {
+  localStorage.setItem('style', 'simple')
   core(divines(3))
   render(<App />)
   await total('3 divine')
@@ -1035,10 +1036,10 @@ test('the style and the color are picked apart from each other in Settings and k
   await total('3 divine')
   const { dataset } = document.documentElement
   const on = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed') === 'true'
-  expect([dataset.style, dataset.color]).toEqual(['simple', 'dark'])
+  expect([dataset.style, dataset.color]).toEqual(['bold', 'dark'])
   click('Settings')
   click('Green')
-  expect([dataset.style, dataset.color]).toEqual(['simple', 'green'])
+  expect([dataset.style, dataset.color]).toEqual(['bold', 'green'])
   click('Raised')
   expect([dataset.style, dataset.color]).toEqual(['raised', 'green'])
   click('Dark')
@@ -1052,7 +1053,8 @@ test('the style and the color are picked apart from each other in Settings and k
   expect([dataset.style, dataset.color]).toEqual(['raised', 'dark'])
 })
 
-test('the bold style has what a stack is worth before its count, in either color', async () => {
+test('the bold style has what a stack is worth before its count, in either color, and a kept simple style stays', async () => {
+  localStorage.setItem('style', 'simple')
   core(divines(3))
   render(<App />)
   await total('3 divine')

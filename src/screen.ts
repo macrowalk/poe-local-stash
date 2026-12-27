@@ -6,9 +6,9 @@ declare module 'react' {
   }
 }
 
-/** One of a few choices, kept for the next start. The first is taken when nothing is kept. */
-export function useKept<T extends string>(key: string, choices: readonly T[]): [T, (to: T) => void] {
-  const [chosen, setChosen] = useState(() => choices.find((c) => c === localStorage.getItem(key)) ?? choices[0]!)
+/** One of a few choices, kept for the next start. `start` is taken when nothing is kept. */
+export function useKept<T extends string>(key: string, choices: readonly T[], start = choices[0]!): [T, (to: T) => void] {
+  const [chosen, setChosen] = useState(() => choices.find((c) => c === localStorage.getItem(key)) ?? start)
   return [
     chosen,
     (to) => {

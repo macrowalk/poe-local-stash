@@ -2,7 +2,7 @@
 
 The newest version is at the top. The app offers it to you by itself.
 
-## Next version (not released yet)
+## 1.4.0 (2026-12-27)
 
 - The stash tab is calmer: the slots show only what each stack is worth, with one decimal at most. Point at an item for its
   count and exact value, or turn the counts on in *Settings*.
@@ -13,6 +13,7 @@ The newest version is at the top. The app offers it to you by itself.
 - Point at the total to see what it is made of: what you had, what you gained and what prices did. Prices stand apart only
   when counted from a reading made with this version or a later one.
 - The total in Exalted Orbs shows only while your stash is worth less than one divine.
+- The app now starts in the *Bold* style. If you never picked a style, yours changes too: *Simple* is still in *Settings*.
 - The tabs on the left have more room, and the picked one no longer has a light edge in *Raised* and *Bold*.
 - *Read tab key* in *Settings*: pick another key than F9, F1 to F11, the ` key, Insert, Home, End,
   Page Up, Page Down or the number pad, or a letter, number or symbol with Ctrl or Alt.

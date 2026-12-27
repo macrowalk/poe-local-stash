@@ -324,7 +324,7 @@ export function App() {
   const [changes, setChanges] = useState(false)
   const [hot, setHot] = useState('')
   const [parts, setParts] = useState(false)
-  const [style, setStyle] = useKept('style', STYLES)
+  const [style, setStyle] = useKept('style', STYLES, 'bold')
   const [color, setColor] = useKept('color', COLORS)
   const [chosen, setChosen] = useKept('view', VIEWS)
   const [stash, setStash] = useKept('stash', ON_OFF)
