@@ -5,6 +5,7 @@
 //! Counts are read from the picture itself (`digits.rs`): the game draws a digit the same way to the pixel, so a count is
 //! taken only when every digit matches its pattern closely; anything else is reported as unsure, with no guess.
 //! A count the game shortened is taken as it stands: "34K" is 34,000, though the stack may hold 34,090.
+//! A tab in a folder has its slots a little lower; both places are looked at.
 //! Free slots, general and large centre ones, hold anything; their items are told by their art (`art.rs`).
 //! With HDR on, the picture comes many times as bright and cut off at white, by how much each player sets for themselves.
 //! It is measured on the navy behind the held items and undone; what was cut off stays unknown (`Frame::white`).
@@ -27,11 +28,16 @@ const HEIGHTS: std::ops::RangeInclusive<usize> = 900..=2880;
 /// The stash is within this many pixels of the window's left edge, at `HEIGHT`.
 const PANEL: usize = 880;
 
+/// The tabs of a folder stand in a second row, which moves the slots down by this many pixels, at `HEIGHT`. Measured on
+/// the owner's frame of 2026-12-28.
+const FOLDER: f32 = 47.0;
+
 /// One picture of the game's client area, 8-bit red, green, blue, without the mouse pointer: a pointer
 /// that hides a last digit could leave a shorter count with nothing to notice.
 pub struct Frame<'a> {
     pub width: usize,
     pub height: usize,
+    /// Row by row. Rows missing at the end are black.
     pub rgb: &'a [u8],
     /// The lightest this picture can show. Whatever is lighter in the game looks like this.
     white: u8,
@@ -127,7 +133,17 @@ const CENTRE_TEXT: (usize, usize) = (7, 53);
 impl Frame<'_> {
     fn at(&self, x: usize, y: usize) -> [u8; 3] {
         let i = (y * self.width + x) * 3;
-        [self.rgb[i], self.rgb[i + 1], self.rgb[i + 2]]
+        self.rgb
+            .get(i..i + 3)
+            .map_or([0; 3], |c| [c[0], c[1], c[2]])
+    }
+
+    /// The same picture without this many of its first rows.
+    fn without_rows(&self, rows: usize) -> Frame<'_> {
+        Frame {
+            rgb: &self.rgb[rows * self.width * 3..],
+            ..*self
+        }
     }
 
     fn light(&self, x: usize, y: usize) -> i32 {
@@ -137,14 +153,20 @@ impl Frame<'_> {
     /// How much of its frame each side of the slot shows at least: a bright line with a dark one just inside it.
     /// Away from `HEIGHT` the game puts each line on a whole pixel next to its place in the slot map.
     fn shown(&self, s: &Slot) -> f32 {
+        let slack = usize::from(self.height != HEIGHT);
+        self.sides(s, slack).into_iter().fold(1.0, f32::min)
+    }
+
+    /// How much of the left, right, top and bottom of its frame shows, at most `slack` pixels from its place.
+    fn sides(&self, s: &Slot, slack: usize) -> [f32; 4] {
         let own = self.height == HEIGHT;
         let scale = self.height as f32 / HEIGHT as f32;
         let (left, top) = taken_at(scale, s.x, s.y);
         let (right, bottom) = taken_at(scale, s.x + s.w, s.y + s.h);
-        let (slack, gaps, step) = if own {
-            (0, 2..=2, FRAME_STEP)
+        let (gaps, step) = if own {
+            (2..=2, FRAME_STEP)
         } else {
-            (1, 1..=scale.ceil() as usize + 1, FRAME_STEP_ELSEWHERE)
+            (1..=scale.ceil() as usize + 1, FRAME_STEP_ELSEWHERE)
         };
         let light = |along: usize, across: usize, upright: bool| {
             let (x, y) = if upright {
@@ -171,15 +193,23 @@ impl Frame<'_> {
                 })
                 .fold(0.0, f32::max)
         };
-        side(left, top, bottom, true, true)
-            .min(side(right, top, bottom, true, false))
-            .min(side(top, left, right, false, true))
-            .min(side(bottom, left, right, false, false))
+        [
+            side(left, top, bottom, true, true),
+            side(right, top, bottom, true, false),
+            side(top, left, right, false, true),
+            side(bottom, left, right, false, false),
+        ]
     }
 
     /// The part of the page's slots whose frames are where the page has them.
     fn share(&self, page: &Page) -> f32 {
         page.slots.iter().filter(|s| self.uncovered(s)).count() as f32 / page.slots.len() as f32
+    }
+
+    /// How well the page's slots stand at their height, to the pixel.
+    fn level(&self, page: &Page) -> f32 {
+        let sides = page.slots.iter().map(|s| self.sides(s, 0));
+        sides.map(|[_, _, top, bottom]| top + bottom).sum()
     }
 
     fn uncovered(&self, slot: &Slot) -> bool {
@@ -420,17 +450,25 @@ pub fn read(frame: &Frame) -> Result<Reads, String> {
     if frame.width * 10 > frame.height * 24 {
         return Err("The game window is too wide to be read so far".into());
     }
-    let (share, page) = PAGES
-        .iter()
-        .map(|page| (frame.share(page), page))
+    // In a folder, the slots are where the slot map has them once the folder's row is taken off.
+    let row = FOLDER * frame.height as f32 / HEIGHT as f32;
+    let lower = [row.floor(), row.ceil()].map(|rows| frame.without_rows(rows as usize));
+    let (share, page, in_folder) = [(frame, false), (&lower[0], true), (&lower[1], true)]
+        .into_iter()
+        .flat_map(|(frame, in_folder)| PAGES.iter().map(move |p| (frame.share(p), p, in_folder)))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .expect("there are pages");
+    // The row may be no whole number of pixels; the game rounds it one way or the other.
+    let mut frame = match &lower {
+        _ if !in_folder => frame,
+        [less, more] if less.level(page) >= more.level(page) => less,
+        [_, more] => more,
+    };
     if share < MIN_SHARE {
         return Err("This stash tab cannot be read. Open another and press the key again.".into());
     }
     let dim;
     let undone;
-    let mut frame = frame;
     let first = at_height_of_the_map(frame);
     let light = first
         .as_ref()

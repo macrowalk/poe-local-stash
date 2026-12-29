@@ -4,6 +4,7 @@ The newest version is at the top. The app offers it to you by itself.
 
 ## Next version (not released yet)
 
+- Tabs in a folder can be read too. The game shows them a little lower, and the app now looks there as well.
 - The app opens where you left it: the same place on the screen, the same size, and maximized if it was. If that screen is
   gone, it opens in the usual place.
 

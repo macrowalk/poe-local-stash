@@ -43,6 +43,7 @@ const TRUTH: [(&str, Count); 37] = [
     ("Artificer's Shard", Exact(4)),
 ];
 
+#[derive(Clone)]
 struct Picture {
     width: usize,
     height: usize,
@@ -771,6 +772,62 @@ fn reads_the_games_own_pages_at_1080() {
             });
             assert_eq!(free.collect::<Vec<_>>(), truth);
         }
+    }
+}
+
+/// The owner's screenshot of 2026-12-28, of a tab in a folder. The tool that took it changed its colors: the white of the
+/// counts is 224 and not 255. So it shows where the slots are and which are empty, and a count may be unsure, not wrong.
+#[test]
+fn finds_the_slots_of_the_games_own_tab_in_a_folder() {
+    let mut p = Picture::blank();
+    p.paste(
+        include_bytes!("../../../fixtures/screens/delirium-in-folder.png"),
+        0,
+        150 + 47,
+    );
+    let reads = read(&p.frame()).unwrap();
+    assert_eq!(reads.page, "Delirium");
+    let truth = "- - - 17 36 27 7 4 3 9 13 1 - - 2 1 - - - 2 - - - 5 - - 1 - -";
+    assert_eq!(reads.fixed.len(), truth.split(' ').count());
+    for (r, truth) in reads.fixed.iter().zip(truth.split(' ')) {
+        match truth.parse() {
+            Ok(n) => assert!(
+                [Exact(n), Unsure(Why::Unreadable)].contains(&r.count),
+                "{r:?}"
+            ),
+            Err(_) => assert_eq!(r.count, Empty, "{}", r.name),
+        }
+    }
+    assert!(reads.free.iter().all(Option::is_none));
+}
+
+/// Not the game's own pictures: the other tabs, moved down as the one in a folder is. Away from `HEIGHT` the place falls
+/// between two pixels, and which one the game takes is not known, so both are tried.
+#[test]
+fn every_page_in_a_folder_reads_the_same() {
+    let at_1440 = std::iter::once(Picture::currency()).chain(OTHER_PAGES.iter().map(|page| {
+        let mut p = Picture::blank();
+        p.paste(page.1, 0, 150);
+        p
+    }));
+    let at_1080 = PAGES_AT_1080.iter().map(|page| {
+        let mut p = Picture::blank_at(1080);
+        p.paste(page.1, 0, 113);
+        p
+    });
+    let moved = at_1440
+        .map(|p| (p, 47))
+        .chain(at_1080.flat_map(|p| [(p.clone(), 35), (p, 36)]));
+    for (p, down) in moved {
+        let truth = read(&p.frame()).unwrap();
+        let mut rgb = vec![0; down * p.width * 3];
+        rgb.extend(&p.rgb[..p.rgb.len() - rgb.len()]);
+        let lower = Picture { rgb, ..p };
+        let what = format!("{} at {}, {down} lower", truth.page, lower.height);
+        let got = read(&lower.frame()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(got.page, truth.page, "{what}");
+        assert_eq!(got.fixed, truth.fixed, "{what}");
+        assert_eq!(got.free, truth.free, "{what}");
     }
 }
 
